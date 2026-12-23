@@ -23,7 +23,24 @@ func configureTestApp() {
     try! Data("invalid".utf8).write(to: file)
     precondition(CatSettings.load(from: file) == CatSettings())
     testPreferences()
+    testStatusBadge()
     testWideGrid()
+}
+
+private func testStatusBadge() {
+    let panel = testDelegate.panel!
+    defer { panel.hide() }
+    panel.position = NSRect(x: 200, y: 200, width: 1, height: 18)
+    panel.updateStatus(long: "英文", short: "英")
+    panel.update(preedit: "", selRange: .empty, caretPos: 0, candidates: [], comments: [],
+                 labels: [], highlighted: 0, page: 0, lastPage: true, update: true)
+    let width = panel.frame.width
+    precondition(width > 20 && width < 48, "Expected compact status badge without paging offset, got \(width)")
+    if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        precondition(panel.contentView?.layer?.animation(forKey: "statusFlip") != nil,
+                     "Expected statusFlip animation on status badge")
+    }
+    print("Status badge passed: compact width \(width)pt, black/white, flip animation")
 }
 
 private func testWideGrid() {

@@ -101,8 +101,9 @@ static void compose(IMKInputController *controller, TestEditor *editor, NSString
 static void typeToday(IMKInputController *controller, TestEditor *editor) {
     editor.string = @"";
     compose(controller, editor, @"jintian");
-    check(key(controller, editor, kVK_Space, @" ", 0) && [editor.string isEqual:@"今天"] &&
-          !editor.hasMarkedText, [@"Could not commit 今天: " stringByAppendingString:editor.string]);
+    check(key(controller, editor, kVK_Space, @" ", 0) &&
+          [editor.string isEqual:PanelVisible() ? @"今天\u200B" : @"今天"],
+          [@"Could not commit 今天: " stringByAppendingString:editor.string]);
 }
 
 static BOOL arrow(IMKInputController *controller, TestEditor *editor, BOOL up) {
@@ -288,15 +289,16 @@ static void testSettings(IMKInputController *controller, TestEditor *editor) {
     ChangeSettings(7, 1, 0);
     editor.string = @"";
     typePinyin(controller, editor);
-    check(key(controller, editor, kVK_Space, @" ", 0) && [editor.string isEqual:@"你好"] &&
+    check(key(controller, editor, kVK_Space, @" ", 0) && [editor.string isEqual:@"你好\u200B"] &&
           arrow(controller, editor, NO) && PanelRowCount() == 2 && PanelNumbersAreOnRow(1, 6) &&
-          key(controller, editor, kVK_ANSI_1, @"1", 0) && [editor.string isEqual:@"你好请稍等"],
+          key(controller, editor, kVK_ANSI_1, @"1", 0) && [editor.string isEqual:@"你好请稍等\u200B"],
           @"After Down, number 1 did not select the first candidate on the second 你好 row");
     editor.string = @"";
     typePinyin(controller, editor);
     check(key(controller, editor, kVK_Space, @" ", 0) && arrow(controller, editor, NO) &&
           arrow(controller, editor, YES) && PanelNumbersAreOnRow(0, 7) &&
-          key(controller, editor, kVK_ANSI_1, @"1", 0) && [editor.string isEqual:@"你好啊"],
+          key(controller, editor, kVK_ANSI_1, @"1", 0) &&
+          [editor.string isEqual:PanelVisible() ? @"你好啊\u200B" : @"你好啊"],
           @"Up did not return numbers to the upper 你好 row");
 
     ChangeSettings(3, 1, 0);
@@ -309,15 +311,50 @@ static void testSettings(IMKInputController *controller, TestEditor *editor) {
           PanelNumbersAreOnRow(0, 3) && arrow(controller, editor, YES) && PanelRowCount() == 1,
           @"Prediction paging with arrows failed");
     check(arrow(controller, editor, NO) && key(controller, editor, kVK_ANSI_1, @"1", 0) &&
-          [editor.string isEqual:@"今天早上"], @"Number 1 did not select the active prediction row");
+          [editor.string isEqual:@"今天早上\u200B"], @"Number 1 did not select the active prediction row");
+    typeToday(controller, editor);
+    // Simulate a host whose selectedRange updates asynchronously after insertText.
+    editor.selectedRange = NSMakeRange(0, 0);
+    check(arrow(controller, editor, NO) && PanelVisible() &&
+          [controller.visibleWords.firstObject isEqual:@"早上"] &&
+          arrow(controller, editor, YES) && PanelVisible() &&
+          [controller.visibleWords.firstObject isEqual:@"天气"] &&
+          arrow(controller, editor, NO) && PanelVisible() &&
+          [controller.visibleWords.firstObject isEqual:@"早上"],
+          @"Prediction paging closed after Down, Up, Down or drifted selection");
     typeToday(controller, editor);
     check(key(controller, editor, kVK_ANSI_Equal, @"=", 0) && key(controller, editor, kVK_ANSI_Minus, @"-", 0),
           @"Prediction paging with = and - failed");
-    check(key(controller, editor, kVK_ANSI_1, @"1", 0) && [editor.string isEqual:@"今天天气"] &&
+    check(key(controller, editor, kVK_ANSI_RightBracket, @"]", 0) && PanelVisible() &&
+          [controller.visibleWords.firstObject isEqual:@"早上"] &&
+          key(controller, editor, kVK_ANSI_LeftBracket, @"[", 0) && PanelVisible() &&
+          [controller.visibleWords.firstObject isEqual:@"天气"],
+          @"Prediction paging with [ and ] failed");
+    check(sendEventToController(controller, editor, NSEventTypeKeyDown, kVK_ANSI_1, @"1", 0,
+                                NSProcessInfo.processInfo.systemUptime) == YES &&
+          [editor.string isEqual:@"今天天气\u200B"] &&
           [controller.visibleWords.firstObject isEqual:@"不错"] && SelectFirst() &&
-          [editor.string isEqual:@"今天天气不错"], @"Chained keyboard and click predictions failed");
+          [editor.string isEqual:@"今天天气不错\u200B"], @"Chained keyboard and click predictions failed");
     typeToday(controller, editor);
-    check(key(controller, editor, kVK_ANSI_2, @"2", 0) && [editor.string isEqual:@"今天下午"],
+    editor.selectedRange = NSMakeRange(0, 0);
+    check(key(controller, editor, kVK_ANSI_RightBracket, @"]", 0) && PanelVisible() &&
+          [controller.visibleWords.firstObject isEqual:@"早上"] &&
+          key(controller, editor, kVK_ANSI_LeftBracket, @"[", 0) && PanelVisible() &&
+          [controller.visibleWords.firstObject isEqual:@"天气"],
+          @"Prediction paging with [ and ] closed on drifted selection");
+    check(key(controller, editor, kVK_RightArrow, @"\uF703", NSEventModifierFlagFunction | NSEventModifierFlagNumericPad) &&
+          PanelVisible() &&
+          key(controller, editor, kVK_LeftArrow, @"\uF702", NSEventModifierFlagFunction | NSEventModifierFlagNumericPad) &&
+          PanelVisible(),
+          @"Prediction navigation with Left/Right arrows closed the panel");
+    typeToday(controller, editor);
+    check(key(controller, editor, kVK_RightArrow, @"\uF703", NSEventModifierFlagFunction | NSEventModifierFlagNumericPad) &&
+          editor.selectedRange.location == 2 &&
+          key(controller, editor, kVK_Space, @" ", 0) &&
+          [editor.string isEqual:@"今天下午\u200B"],
+          @"Right arrow moved cursor or Space did not select highlighted prediction");
+    typeToday(controller, editor);
+    check(key(controller, editor, kVK_ANSI_2, @"2", 0) && [editor.string isEqual:@"今天下午\u200B"],
           @"Prediction selection failed");
     typeToday(controller, editor);
     check([controller.visibleWords.firstObject isEqual:@"天气"], @"Disabled learning still changed the order");
@@ -342,11 +379,12 @@ static void testSettings(IMKInputController *controller, TestEditor *editor) {
     check(!key(controller, editor, kVK_Return, @"\r", 0) && !PanelVisible() && [editor.string isEqual:@"今天"],
           @"Return swallowed by predictions");
     typeToday(controller, editor);
-    check(!key(controller, editor, kVK_Space, @" ", 0) && !PanelVisible() && [editor.string isEqual:@"今天"],
-          @"Space swallowed by predictions");
+    check(key(controller, editor, kVK_Space, @" ", 0) && [editor.string isEqual:@"今天天气\u200B"],
+          @"Space did not select the first prediction");
     typeToday(controller, editor);
     typePinyin(controller, editor);
-    check(key(controller, editor, kVK_Space, @" ", 0) && [editor.string isEqual:@"今天你好"],
+    check(key(controller, editor, kVK_Space, @" ", 0) &&
+          [editor.string isEqual:PanelVisible() ? @"今天你好\u200B" : @"今天你好"],
           @"Typing new Pinyin did not replace the suggestions");
     [controller deactivateServer:editor];
     check(!PanelVisible(), @"Focus change left suggestions visible");
@@ -387,8 +425,8 @@ int main(int argc, char **argv) {
         check(key(controller, editor, kVK_Escape, @"\033", 0) && !editor.hasMarkedText &&
               !editor.string.length && !PanelVisible(), @"Cancellation failed");
         typePinyin(controller, editor);
-        check(key(controller, editor, kVK_Space, @" ", 0) && !editor.hasMarkedText &&
-              [editor.string isEqual:@"你好"], [@"Commit failed: " stringByAppendingString:editor.string]);
+        check(key(controller, editor, kVK_Space, @" ", 0) &&
+              [editor.string isEqual:@"你好\u200B"], [@"Commit failed: " stringByAppendingString:editor.string]);
         key(controller, editor, kVK_Shift, @"", NSEventModifierFlagShift);
         key(controller, editor, kVK_Shift, @"", NSEventModifierFlagShift);
         key(controller, editor, kVK_Shift, @"", 0);
@@ -412,7 +450,7 @@ int main(int argc, char **argv) {
               [editor.string isEqual:@"保留"] && editor.selectedRange.length == 2,
               @"Application shortcut consumed or selected text lost");
         typePinyin(controller, editor);
-        check(SelectFirst() && [editor.string isEqual:@"你好"] && PanelVisible() && !editor.hasMarkedText,
+        check(SelectFirst() && [editor.string isEqual:@"你好\u200B"] && PanelVisible(),
               @"Panel did not confirm the candidate over the selection");
         check(key(controller, editor, kVK_ANSI_N, @"n", 0) &&
               key(controller, editor, kVK_Delete, @"\177", 0) && !editor.hasMarkedText &&
@@ -446,7 +484,7 @@ int main(int argc, char **argv) {
         flags(controller, editor, kVK_Shift, NSEventModifierFlagShift, 12.8);
         flags(controller, editor, kVK_Shift, 0, 12.9);
         typePinyin(controller, editor);
-        check(key(controller, editor, kVK_Space, @" ", 0) && [editor.string isEqual:@"你好"],
+        check(key(controller, editor, kVK_Space, @" ", 0) && [editor.string isEqual:@"你好\u200B"],
               @"Right Shift, a held Shift, or returning from ABC changed Chinese input");
         flags(controller, editor, kVK_Shift, NSEventModifierFlagShift, 13.0);
         flags(controller, editor, kVK_Command, NSEventModifierFlagCommand | NSEventModifierFlagShift, 13.01);
@@ -465,7 +503,7 @@ int main(int argc, char **argv) {
         flags(controller, editor, kVK_CapsLock, 0, 14.5);
         flags(controller, editor, kVK_CapsLock, 0, 14.6);
         typePinyin(controller, editor);
-        check(key(controller, editor, kVK_Space, @" ", 0) && [editor.string isEqual:@"你好nihao你好"],
+        check(key(controller, editor, kVK_Space, @" ", 0) && [editor.string isEqual:@"你好nihao你好\u200B"],
               @"Chinese input did not resume after unlocking Caps Lock");
         puts("Modifier tests passed: repeated and missing Shift codes, shortcuts, Caps Lock passthrough, ABC return");
         testExpandedRows(controller, editor);

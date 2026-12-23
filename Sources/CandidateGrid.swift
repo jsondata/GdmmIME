@@ -34,10 +34,11 @@ struct CandidateGrid {
         gap = ceil(font.pointSize * 0.85)
         // On small displays, give short columns their natural width first,
         // then share the remaining space among the longer ones.
-        var budget = availableWidth - CGFloat(count) * (number + gap)
+        var budget = max(CGFloat(count), availableWidth - CGFloat(count) * (number + gap))
         var remaining = count
         for column in widths.indices.sorted(by: { widths[$0] < widths[$1] }) {
-            widths[column] = min(widths[column], max(font.pointSize, floor(budget / CGFloat(remaining))))
+            let share = max(1, floor(budget / CGFloat(remaining)))
+            widths[column] = min(widths[column], share)
             budget -= widths[column]
             remaining -= 1
         }

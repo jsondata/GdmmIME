@@ -63,14 +63,15 @@ final class RecentCandidateChoices {
     }
 
     func forget(spelling: String, word: String) {
-        Self.remove(spelling: spelling, word: word, from: &entries)
+        guard Self.remove(spelling: spelling, word: word, from: &entries) else { return }
         save()
     }
 
-    static func remove(spelling: String, word: String, from entries: inout [String: Entry]) {
+    @discardableResult
+    static func remove(spelling: String, word: String, from entries: inout [String: Entry]) -> Bool {
         let key = Self.id(spelling)
         let candidate = Self.id(word)
-        guard var entry = entries[key] else { return }
+        guard var entry = entries[key] else { return false }
         if entry.recent == candidate {
             entries[key] = nil
             if let preferred = entry.preferred, preferred != candidate {
@@ -80,8 +81,9 @@ final class RecentCandidateChoices {
             entry.preferred = nil
             entries[key] = entry
         } else {
-            return
+            return false
         }
+        return true
     }
 
     var snapshot: [String: Entry] { entries }

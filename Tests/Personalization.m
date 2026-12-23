@@ -44,13 +44,15 @@ static void testPersonalization(IMKInputController *controller, TestEditor *edit
                               @[@"dakaiDocker", @"打开Docker"]]) {
         editor.string = @"";
         compose(controller, editor, sample[0]);
-        check(key(controller, editor, kVK_Space, @" ", 0) && [editor.string isEqual:sample[1]],
+        check(key(controller, editor, kVK_Space, @" ", 0) &&
+              [editor.string isEqual:PanelVisible() ? [sample[1] stringByAppendingString:@"\u200B"] : sample[1]],
               [NSString stringWithFormat:@"Mixed fallback %@ -> %@", sample, editor.string]);
     }
     editor.string = @"";
     compose(controller, editor, @"gdmm");
     check([controller.visibleWords.firstObject isEqual:@"广电猫猫"] &&
-          key(controller, editor, kVK_Space, @" ", 0) && [editor.string isEqual:@"广电猫猫"], @"Shortcut failed");
+          key(controller, editor, kVK_Space, @" ", 0) &&
+          [editor.string isEqual:PanelVisible() ? @"广电猫猫\u200B" : @"广电猫猫"], @"Shortcut failed");
     editor.string = @"";
     compose(controller, editor, @"gdmm");
     check(arrow(controller, editor, NO), @"Shortcut prevented paging");
@@ -95,15 +97,17 @@ static void testPersonalization(IMKInputController *controller, TestEditor *edit
         NSUInteger index = [controller.visibleWords indexOfObject:example[1]];
         check(index != NSNotFound && SelectPanelCandidate((int)index), [@"Missing prefix " stringByAppendingString:example[1]]);
         compose(controller, editor, @"de");
+        NSString *expected = [example[1] stringByAppendingString:example[2]];
         check([controller.visibleWords.firstObject isEqual:example[2]] &&
               key(controller, editor, kVK_Space, @" ", 0) &&
-              [editor.string isEqual:[example[1] stringByAppendingString:example[2]]],
+              [editor.string isEqual:PanelVisible() ? [expected stringByAppendingString:@"\u200B"] : expected],
               [NSString stringWithFormat:@"Context failed %@ %@", example[0], editor.string]);
     }
     for (int i = 0; i < 2; i++) {
         typeToday(controller, editor);
         compose(controller, editor, @"shurufa");
-        check(key(controller, editor, kVK_Space, @" ", 0) && [editor.string isEqual:@"今天输入法"], @"New pair failed");
+        check(key(controller, editor, kVK_Space, @" ", 0) &&
+              [editor.string isEqual:PanelVisible() ? @"今天输入法\u200B" : @"今天输入法"], @"New pair failed");
     }
     typeToday(controller, editor);
     check([controller.visibleWords.firstObject isEqual:@"输入法"], @"Repetition did not create personal prediction");

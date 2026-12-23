@@ -1,6 +1,14 @@
 --- a/sources/SquirrelView.swift
 +++ b/sources/SquirrelView.swift
-@@ -217,7 +217,8 @@
+@@ -34,6 +34,7 @@
+   var highlightedPreeditRange: NSRange = .empty
+   var separatorWidth: CGFloat = 0
+   var shape = CAShapeLayer()
++  var statusBackgroundColor: NSColor?
+   private var downPath: CGPath?
+   private var upPath: CGPath?
+ 
+@@ -217,7 +218,8 @@
      }
  
      NSBezierPath.defaultLineWidth = 0
@@ -10,7 +18,25 @@
  
      self.layer?.sublayers = nil
      let backPath = backgroundPath?.mutableCopy()
-@@ -287,7 +288,9 @@
+@@ -233,7 +235,7 @@
+       }
+     }
+     let panelLayer = shapeFromPath(path: backPath)
+-    panelLayer.fillColor = theme.backgroundColor.cgColor
++    panelLayer.fillColor = (statusBackgroundColor ?? theme.backgroundColor).cgColor
+     let panelLayerMask = shapeFromPath(path: backgroundPath)
+     panelLayer.mask = panelLayerMask
+     self.layer?.addSublayer(panelLayer)
+@@ -250,7 +252,7 @@
+       layer.mask = mask
+       panelLayer.addSublayer(layer)
+     }
+-    if theme.borderLineWidth > 0, let color = theme.borderColor {
++    if theme.borderLineWidth > 0, let color = statusBackgroundColor != nil ? NSColor.white.withAlphaComponent(0.18) : theme.borderColor {
+       let borderLayer = shapeFromPath(path: backgroundPath)
+       borderLayer.lineWidth = theme.borderLineWidth * 2
+       borderLayer.strokeColor = color.cgColor
+@@ -287,7 +289,9 @@
        }
        panelLayer.addSublayer(layer)
      }
@@ -21,7 +47,7 @@
      let panelPath = CGMutablePath()
      panelPath.addPath(backgroundPath!, transform: panelLayer.affineTransform().scaledBy(x: 1, y: -1).translatedBy(x: 0, y: -dirtyRect.height))
  
-@@ -296,13 +299,11 @@
+@@ -296,13 +300,11 @@
        self.layer?.addSublayer(pagingLayer)
      }
      let flipTransform = CGAffineTransform(scaleX: 1, y: -1).translatedBy(x: 0, y: -dirtyRect.height)
@@ -40,7 +66,7 @@
      }
  
      shape.path = panelPath
-@@ -318,8 +319,10 @@
+@@ -318,8 +320,10 @@
      if let upPath = self.upPath, upPath.contains(clickPoint) {
        return (nil, nil, true)
      }
@@ -52,7 +78,7 @@
                            y: clickPoint.y - textView.textContainerInset.height)
        let fragment = textLayoutManager.textLayoutFragment(for: point)
        if let fragment = fragment {
-@@ -726,42 +729,57 @@
+@@ -726,42 +730,57 @@
      return newRect
    }
  
