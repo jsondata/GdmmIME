@@ -1,0 +1,55 @@
+#!/bin/sh
+
+# The product can only be installed in the invoking user's home directory.
+uid=$(/usr/bin/id -u)
+if [ "$uid" -eq 0 ]; then
+    echo "GdmmIME: input source setup requires a user session."
+    exit 0
+fi
+user_home=$(/usr/bin/dscacheutil -q user -a uid "$uid" |
+    /usr/bin/awk '/^dir: / { sub(/^dir: /, ""); print; exit }')
+if [ -z "$user_home" ]; then
+    echo "GdmmIME: could not find the install user's home directory."
+    exit 0
+fi
+executable="$user_home/Library/Input Methods/GdmmIME.app/Contents/MacOS/GdmmIME"
+if [ ! -x "$executable" ] || [ -L "$executable" ] ||
+   [ "$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$user_home/Library/Input Methods/GdmmIME.app/Contents/Info.plist")" != com.gdmm.inputmethod.gdmm ]; then
+    echo "GdmmIME: installed executable is unavailable for registration."
+    exit 0
+fi
+# InputMethodKit can keep the process from before an in-place upgrade alive.
+# Match the full executable path, within this user, before asking it to exit.
+pids=$(/bin/ps -ww -U "$uid" -o pid=,comm= |
+    /usr/bin/awk -v executable="$executable" '
+        { pid = $1; sub(/^[[:blank:]]*[0-9]+[[:blank:]]+/, "") }
+        $0 == executable { print pid }
+    ')
+for pid in $pids; do
+    /bin/kill -TERM "$pid" 2>/dev/null || true
+done
+
+# Sandboxed apps (e.g. WeChat) keep per-app IntlDataCache copies under
+# DARWIN_USER_CACHE_DIR that can remain pinned to an older input source ID
+# across upgrades and cause selection failures or TextInputUIMacHelper crashes.
+cache_dir=$(/usr/bin/getconf DARWIN_USER_CACHE_DIR 2>/dev/null || true)
+if [ -n "$cache_dir" ] && [ -d "$cache_dir" ] && [ ! -L "$cache_dir" ]; then
+    for cache in "$cache_dir"/*/com.apple.IntlDataCache.le "$cache_dir"/*/com.apple.IntlDataCache.le.kbdx; do
+        if [ -f "$cache" ] && [ ! -L "$cache" ]; then
+            /bin/rm -f "$cache" 2>/dev/null || true
+        fi
+    done
+fi
+
+if ! "$executable" --register; then
+    echo "GdmmIME: macOS could not complete the activation request in this session."
+fi
+# macOS can report an enabled source a little after the registration call.
+for delay in 0 1 1 1; do
+    if [ "$delay" != 0 ]; then /bin/sleep "$delay"; fi
+    if "$executable" --check; then exit 0; fi
+done
+echo "未确认启用。请双击「重新启用猫猫输入法.command」，按提示检查系统授权。"
+
+# The bundle should remain installed even if macOS needs consent or another login.
+exit 0

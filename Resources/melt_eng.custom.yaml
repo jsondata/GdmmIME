@@ -1,0 +1,4 @@
+patch:
+  # 默认只为四个字母以上的英文派生小写拼法。避免对所有简拼强制匹配英文。
+  "speller/algebra/+":
+    - derive/^(Mac|API|GPT|PNG|URL|USB|SQL|IDE|PDF|GPU|CPU|CLI|SDK|CSS|DNS|XML|GIF|JPG|ZIP|DNA|VPN|SSH|FTP|Web|iOS)$/\L$0/

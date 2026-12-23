@@ -1,0 +1,10 @@
+# 使用同一份基础拼写、词典、用户词频和快捷键，只替换拼写索引。
+__include: gdmm.schema.yaml:/
+schema:
+  schema_id: gdmm_exact
+  name: 猫猫输入法（关闭纠错）
+translator:
+  prism: cat_exact
+speller:
+  algebra:
+    __include: gdmm.schema.yaml:/base_spelling

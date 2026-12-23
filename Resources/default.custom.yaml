@@ -1,0 +1,15 @@
+patch:
+  schema_list:
+    - schema: gdmm
+    - schema: gdmm_exact
+  "switcher/hotkeys": []
+  "switcher/fix_schema_list_order": true
+  "menu/page_size": 5
+  ascii_composer:
+    good_old_caps_lock: true
+    switch_key:
+      Caps_Lock: noop
+      Shift_L: noop
+      Shift_R: noop
+      Control_L: noop
+      Control_R: noop

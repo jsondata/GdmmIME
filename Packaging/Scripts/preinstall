@@ -1,0 +1,36 @@
+#!/bin/sh
+# This package uses only the current user's home domain. Never follow a
+# redirected install location or replace a foreign bundle with a matching name.
+set -eu
+uid=$(/usr/bin/id -u)
+home=$(/usr/bin/dscacheutil -q user -a uid "$uid" |
+    /usr/bin/awk '/^dir: / { sub(/^dir: /, ""); print; exit }')
+if [ "$uid" -eq 0 ] || [ -z "$home" ] || [ "$home" = / ]; then
+    echo "请在要使用猫猫输入法的账户中双击安装包。" >&2
+    exit 1
+fi
+methods="$home/Library/Input Methods"
+target="$methods/GdmmIME.app"
+for path in "$home/Library" "$methods" "$target"; do
+    if [ -L "$path" ]; then
+        echo "目标位置是符号链接，已停止安装。" >&2
+        exit 1
+    fi
+done
+identifier() {
+    /usr/bin/plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist" 2>/dev/null || true
+}
+if [ -e "$target" ] && [ "$(identifier "$target")" != com.gdmm.inputmethod.gdmm ]; then
+    echo "GdmmIME.app 已被其他应用占用或损坏，未覆盖。" >&2
+    exit 1
+fi
+for other in "$methods"/*.app; do
+    [ "$other" != "$target" ] && [ -d "$other" ] || continue
+    # On a case-insensitive file system the existing bundle's case may differ.
+    if [ "$other" -ef "$target" ]; then continue; fi
+    if [ "$(identifier "$other")" = com.gdmm.inputmethod.gdmm ]; then
+        echo "发现不同路径的猫猫输入法，请先移出旧副本。个人词库可保留。" >&2
+        exit 1
+    fi
+done
+exit 0

@@ -1,0 +1,24 @@
+config_version: "0.2.0"
+keyboard_layout: last
+style:
+  color_scheme: native
+  candidate_list_layout: linear
+  text_orientation: horizontal
+  inline_preedit: true
+  inline_candidate: false
+  memorize_size: false
+  show_paging: true
+  corner_radius: 9
+  hilited_corner_radius: 6
+  border_height: 1
+  border_width: 1
+  line_spacing: 6
+  spacing: 8
+  candidate_format: '[label] [candidate] [comment]'
+  font_face: 'PingFang SC'
+  font_point: 16
+  label_font_point: 12
+  comment_font_point: 12
+preset_color_schemes:
+  native:
+    name: 系统

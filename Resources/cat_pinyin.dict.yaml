@@ -1,0 +1,582 @@
+# Rime dictionary
+---
+name: cat_pinyin
+version: "0.5.0"
+import_tables:
+  - cn_dicts/8105
+  - cn_dicts/base
+  - cn_dicts/ext
+  - cn_dicts/tencent
+  - cn_dicts/others
+  - rime_ice
+...
+# 为同时有「收到」「受到」两种写法的词组保留上下文，避免全局重排。
+文件收到了	wen jian shou dao le	8000
+邮件收到了	you jian shou dao le	8000
+消息收到了	xiao xi shou dao le	8000
+快递收到了	kuai di shou dao le	8000
+包裹收到了	bao guo shou dao le	8000
+钱收到了	qian shou dao le	8000
+# 雾凇已有「停在那里」。补足同音问句，保留指示用法，不调整「那里 / 哪里」全局词频。
+# 「车停…」的权重宜低，避免把「汽车」切成「起 + 车停…」。
+停在哪里	ting zai na li	1800
+车停在哪里	che ting zai na li	100
+车停在那里	che ting zai na li	90
+该停在哪里	gai ting zai na li	1000
+应该停在哪里	ying gai ting zai na li	1000
+把车停在那里	ba che ting zai na li	1000
+停在那里了	ting zai na li le	1000
+停在那里吧	ting zai na li ba	1000
+停在那里别动	ting zai na li bie dong	1000
+车停在那里很久	che ting zai na li hen jiu	70
+车停在那里的	che ting zai na li de	70
+# 开发和办公词汇作为一个完整音节参与中文造句。
+# 代码为区分大小写的字母，方案派生全小写、首字母大写及全大写输入。
+Accelerate	Accelerate	5000
+Acrobat	Acrobat	5000
+Adobe	Adobe	5000
+After Effects	AfterEffects	5000
+Agent	Agent	5000
+AI	AI	5000
+AirDrop	AirDrop	5000
+AirPlay	AirPlay	5000
+AirPods	AirPods	5000
+AirPods Pro	AirPodsPro	5000
+AirPort	AirPort	5000
+AirTag	AirTag	5000
+Akka	Akka	5000
+Alamofire	Alamofire	5000
+Alpine	Alpine	5000
+AMD	AMD	5000
+Anaconda	Anaconda	5000
+Android	Android	5000
+Android Studio	AndroidStudio	5000
+Angular	Angular	5000
+Ansible	Ansible	5000
+Anthropic	Anthropic	5000
+Antigravity	Antigravity	5000
+Apache	Apache	5000
+API	API	5000
+APK	APK	5000
+App	App	5000
+AppClip	AppClip	5000
+AppCode	AppCode	5000
+AppKit	AppKit	5000
+Apple	Apple	5000
+AppleCare	AppleCare	5000
+Apple Pay	ApplePay	5000
+AppleScript	AppleScript	5000
+Apple TV	AppleTV	5000
+App Store	AppStore	5000
+Arch	Arch	5000
+ARKit	ARKit	5000
+ARM	ARM	5000
+ASCII	ASCII	5000
+AVIF	AVIF	5000
+AWS	AWS	5000
+Azure	Azure	5000
+Bash	Bash	5000
+BIOS	BIOS	5000
+Bitbucket	Bitbucket	5000
+BitLocker	BitLocker	5000
+Blender	Blender	5000
+Bluetooth	Bluetooth	5000
+BMP	BMP	5000
+Bootstrap	Bootstrap	5000
+Bun	Bun	5000
+Canvas	Canvas	5000
+CarPlay	CarPlay	5000
+Cassandra	Cassandra	5000
+CD	CD	5000
+CDN	CDN	5000
+Celery	Celery	5000
+CentOS	CentOS	5000
+Charles	Charles	5000
+Chatbot	Chatbot	5000
+ChatGPT	ChatGPT	5000
+Chrome	Chrome	5000
+Chromium	Chromium	5000
+CI	CI	5000
+CircleCI	CircleCI	5000
+Clang	Clang	5000
+Claude	Claude	5000
+CLI	CLI	5000
+ClickHouse	ClickHouse	5000
+Cloudflare	Cloudflare	5000
+CloudFront	CloudFront	5000
+CloudKit	CloudKit	5000
+CMake	CMake	5000
+Cocoa	Cocoa	5000
+CocoaPods	CocoaPods	5000
+CocoaTouch	CocoaTouch	5000
+Code Review	CodeReview	5000
+Codex	Codex	5000
+Combine	Combine	5000
+ComfyUI	ComfyUI	5000
+Copilot	Copilot	5000
+CoreAnimation	CoreAnimation	5000
+CoreAudio	CoreAudio	5000
+CoreBluetooth	CoreBluetooth	5000
+CoreData	CoreData	5000
+CoreFoundation	CoreFoundation	5000
+CoreGraphics	CoreGraphics	5000
+CoreHaptics	CoreHaptics	5000
+CoreImage	CoreImage	5000
+CoreLocation	CoreLocation	5000
+CoreML	CoreML	5000
+CoreMotion	CoreMotion	5000
+CoreSpotlight	CoreSpotlight	5000
+CoreText	CoreText	5000
+CoreVideo	CoreVideo	5000
+CORS	CORS	5000
+CPP	CPP	5000
+CPU	CPU	5000
+Crashlytics	Crashlytics	5000
+CSharp	CSharp	5000
+CSS	CSS	5000
+CSV	CSV	5000
+CUDA	CUDA	5000
+Cursor	Cursor	5000
+Cypress	Cypress	5000
+Dart	Dart	5000
+DASH	DASH	5000
+Datadog	Datadog	5000
+DBeaver	DBeaver	5000
+Debian	Debian	5000
+DeepSeek	DeepSeek	5000
+Delphi	Delphi	5000
+Deno	Deno	5000
+DevTools	DevTools	5000
+DHCP	DHCP	5000
+Diffusers	Diffusers	5000
+DigitalOcean	DigitalOcean	5000
+Discord	Discord	5000
+DisplayPort	DisplayPort	5000
+Django	Django	5000
+DMG	DMG	5000
+DNS	DNS	5000
+Docker	Docker	5000
+Docker Compose	DockerCompose	5000
+Docker Desktop	DockerDesktop	5000
+Dockerfile	Dockerfile	5000
+Docker Hub	DockerHub	5000
+DOCX	DOCX	5000
+DOS	DOS	5000
+Dreamweaver	Dreamweaver	5000
+Dropbox	Dropbox	5000
+Eclipse	Eclipse	5000
+Edge	Edge	5000
+Elasticsearch	Elasticsearch	5000
+Electron	Electron	5000
+Elixir	Elixir	5000
+Emacs	Emacs	5000
+EPUB	EPUB	5000
+Erlang	Erlang	5000
+Excel	Excel	5000
+Express.js	ExpressJS	5000
+Facebook	Facebook	5000
+FaceTime	FaceTime	5000
+FastAPI	FastAPI	5000
+Fastlane	Fastlane	5000
+Fedora	Fedora	5000
+FFmpeg	FFmpeg	5000
+Fiddler	Fiddler	5000
+Figma	Figma	5000
+Finder	Finder	5000
+Firebase	Firebase	5000
+Firefox	Firefox	5000
+Flask	Flask	5000
+Flink	Flink	5000
+Flutter	Flutter	5000
+Foundation	Foundation	5000
+FoundationDB	FoundationDB	5000
+FreeBSD	FreeBSD	5000
+FTP	FTP	5000
+GdmmIME	GdmmIME	5000
+Gemini	Gemini	5000
+GIF	GIF	5000
+Git	Git	5000
+GitBook	GitBook	5000
+GitHub	GitHub	5000
+GitHub Actions	GitHubActions	5000
+GitHub Copilot	GitHubCopilot	5000
+GitHub Desktop	GitHubDesktop	5000
+GitHub Pages	GitHubPages	5000
+GitLab	GitLab	5000
+Gmail	Gmail	5000
+GNOME	GNOME	5000
+Go	Go	5000
+GoLand	GoLand	5000
+Golang	Golang	5000
+Google	Google	5000
+Google Chrome	GoogleChrome	5000
+Google Cloud	GoogleCloud	5000
+Google Drive	GoogleDrive	5000
+Google Maps	GoogleMaps	5000
+Google Play	GooglePlay	5000
+GPT	GPT	5000
+GPU	GPU	5000
+Gradle	Gradle	5000
+Grafana	Grafana	5000
+GraphQL	GraphQL	5000
+Groovy	Groovy	5000
+gRPC	gRPC	5000
+GUI	GUI	5000
+gzip	gzip	5000
+Hadoop	Hadoop	5000
+HarmonyOS	HarmonyOS	5000
+HarmonyOSNext	HarmonyOSNext	5000
+Haskell	Haskell	5000
+HBase	HBase	5000
+HDMI	HDMI	5000
+HealthKit	HealthKit	5000
+HEIC	HEIC	5000
+Helm	Helm	5000
+Hive	Hive	5000
+HLS	HLS	5000
+Homebrew	Homebrew	5000
+HomeKit	HomeKit	5000
+HTML	HTML	5000
+HTMLCanvas	HTMLCanvas	5000
+HTTP	HTTP	5000
+HTTPS	HTTPS	5000
+Hugging Face	HuggingFace	5000
+iCloud	iCloud	5000
+IDE	IDE	5000
+Illustrator	Illustrator	5000
+iMac	iMac	5000
+IME	IME	5000
+iMessage	iMessage	5000
+InDesign	InDesign	5000
+InfluxDB	InfluxDB	5000
+Instagram	Instagram	5000
+Intel	Intel	5000
+IntelliJ	IntelliJ	5000
+IntelliSense	IntelliSense	5000
+iOS	iOS	5000
+IP	IP	5000
+IPA	IPA	5000
+iPad	iPad	5000
+iPadOS	iPadOS	5000
+IPFS	IPFS	5000
+iPhone	iPhone	5000
+Istio	Istio	5000
+Java	Java	5000
+JavaScript	JavaScript	5000
+JDK	JDK	5000
+Jenkins	Jenkins	5000
+Jest	Jest	5000
+JetBrains	JetBrains	5000
+JetBrainsRider	JetBrainsRider	5000
+JPEG	JPEG	5000
+JPG	JPG	5000
+JRE	JRE	5000
+JSON	JSON	5000
+JSONL	JSONL	5000
+JSP	JSP	5000
+JSX	JSX	5000
+JUnit	JUnit	5000
+Jupyter	Jupyter	5000
+JVM	JVM	5000
+JWT	JWT	5000
+Kafka	Kafka	5000
+Kali	Kali	5000
+Keychain	Keychain	5000
+Keynote	Keynote	5000
+Kibana	Kibana	5000
+Kingfisher	Kingfisher	5000
+Kotlin	Kotlin	5000
+Kubernetes	Kubernetes	5000
+Lambda	Lambda	5000
+LAN	LAN	5000
+LangChain	LangChain	5000
+LaTeX	LaTeX	5000
+LCD	LCD	5000
+Lightroom	Lightroom	5000
+LinkedIn	LinkedIn	5000
+Linux	Linux	5000
+LLaMA	LLaMA	5000
+LLDB	LLDB	5000
+LLM	LLM	5000
+LLVM	LLVM	5000
+Lua	Lua	5000
+Mac	Mac	7000
+MacBook	MacBook	5000
+MacBook Air	MacBookAir	5000
+MacBook Pro	MacBookPro	5000
+Mac mini	MacMini	5000
+macOS	macOS	5000
+Makefile	Makefile	5000
+MapKit	MapKit	5000
+MariaDB	MariaDB	5000
+Markdown	Markdown	5000
+MATLAB	MATLAB	5000
+Matplotlib	Matplotlib	5000
+Maven	Maven	5000
+MDX	MDX	5000
+Mermaid	Mermaid	5000
+Messages	Messages	5000
+Messenger	Messenger	5000
+Metal	Metal	5000
+MetalFX	MetalFX	5000
+MetalKit	MetalKit	5000
+Microsoft	Microsoft	5000
+Microsoft Office	MicrosoftOffice	5000
+Midjourney	Midjourney	5000
+MinIO	MinIO	5000
+ML	ML	5000
+MLX	MLX	5000
+MongoDB	MongoDB	5000
+MQTT	MQTT	5000
+MSBuild	MSBuild	5000
+MusicKit	MusicKit	5000
+MVP	MVP	5000
+MySQL	MySQL	5000
+NAS	NAS	5000
+NAT	NAT	5000
+Navicat	Navicat	5000
+Neovim	Neovim	5000
+NestJS	NestJS	5000
+NetBeans	NetBeans	5000
+Netflix	Netflix	5000
+Netlify	Netlify	5000
+Network	Network	5000
+NewRelic	NewRelic	5000
+Next.js	NextJS	5000
+NFC	NFC	5000
+NFS	NFS	5000
+Nginx	Nginx	5000
+NLP	NLP	5000
+Node.js	NodeJS	5000
+Notepad	Notepad	5000
+Notion	Notion	5000
+Numbers	Numbers	5000
+NumPy	NumPy	5000
+Nuxt.js	NuxtJS	5000
+OAuth	OAuth	5000
+ObjC	ObjC	5000
+Objective-C	ObjectiveC	5000
+OCR	OCR	5000
+OLED	OLED	5000
+Ollama	Ollama	5000
+OneDrive	OneDrive	5000
+OpenAI	OpenAI	5000
+OpenCV	OpenCV	5000
+OpenGL	OpenGL	5000
+OpenSSL	OpenSSL	5000
+Oracle	Oracle	5000
+Outlook	Outlook	5000
+Pages	Pages	5000
+PageSpeed	PageSpeed	5000
+Pandas	Pandas	5000
+Parallels	Parallels	5000
+Parcel	Parcel	5000
+Pascal	Pascal	5000
+PayPal	PayPal	5000
+PDF	PDF	5000
+Perl	Perl	5000
+Photoshop	Photoshop	5000
+PHP	PHP	5000
+Pillow	Pillow	5000
+Pinterest	Pinterest	5000
+Playwright	Playwright	5000
+PNG	PNG	5000
+Poetry	Poetry	5000
+PostgreSQL	PostgreSQL	5000
+Postman	Postman	5000
+Power BI	PowerBI	5000
+PowerPoint	PowerPoint	5000
+PowerShell	PowerShell	5000
+PPTX	PPTX	5000
+PR	PR	5000
+Premiere	Premiere	5000
+Prometheus	Prometheus	5000
+Prompt	Prompt	5000
+Protobuf	Protobuf	5000
+PSD	PSD	5000
+PyCharm	PyCharm	5000
+Pydantic	Pydantic	5000
+PyPI	PyPI	5000
+Pytest	Pytest	5000
+Python	Python	5000
+PyTorch	PyTorch	5000
+QA	QA	5000
+Qt	Qt	5000
+Qwen	Qwen	5000
+RabbitMQ	RabbitMQ	5000
+RAG	RAG	5000
+RAM	RAM	5000
+RAR	RAR	5000
+RDP	RDP	5000
+React	React	5000
+React Native	ReactNative	5000
+README	README	5000
+RealityKit	RealityKit	5000
+Realm	Realm	5000
+Reddit	Reddit	5000
+Redis	Redis	5000
+Release	Release	5000
+REST	REST	5000
+RESTful	RESTful	5000
+Rime	Rime	5000
+RISC	RISC	5000
+ROCm	ROCm	5000
+RPC	RPC	5000
+RTP	RTP	5000
+Ruby	Ruby	5000
+Ruby on Rails	RubyOnRails	5000
+Rust	Rust	5000
+RustDesk	RustDesk	5000
+Safari	Safari	5000
+SafariServices	SafariServices	5000
+Sanic	Sanic	5000
+Sass	Sass	5000
+Scala	Scala	5000
+SceneKit	SceneKit	5000
+SciPy	SciPy	5000
+Scrapy	Scrapy	5000
+ScreenTime	ScreenTime	5000
+SDK	SDK	5000
+Selenium	Selenium	5000
+Sentry	Sentry	5000
+Sequoia	Sequoia	5000
+Server	Server	5000
+SFTP	SFTP	5000
+SharePoint	SharePoint	5000
+Shell	Shell	5000
+Simulator	Simulator	5000
+SIP	SIP	5000
+Sketch	Sketch	5000
+Skype	Skype	5000
+Slack	Slack	5000
+SMB	SMB	5000
+Snowflake	Snowflake	5000
+Sonoma	Sonoma	5000
+Spark	Spark	5000
+Splunk	Splunk	5000
+Spotify	Spotify	5000
+Spotlight	Spotlight	5000
+Spring Boot	SpringBoot	5000
+SpriteKit	SpriteKit	5000
+SQL	SQL	5000
+SQLAlchemy	SQLAlchemy	5000
+SQLite	SQLite	5000
+SQLiteSwift	SQLiteSwift	5000
+Squirrel	Squirrel	5000
+SSD	SSD	5000
+SSH	SSH	5000
+SSL	SSL	5000
+Stable Diffusion	StableDiffusion	5000
+StoreKit	StoreKit	5000
+Sublime Text	SublimeText	5000
+Supabase	Supabase	5000
+SVG	SVG	5000
+Swift	Swift	5000
+SwiftCharts	SwiftCharts	5000
+SwiftData	SwiftData	5000
+SwiftFormat	SwiftFormat	5000
+SwiftLint	SwiftLint	5000
+SwiftPM	SwiftPM	5000
+SwiftSyntax	SwiftSyntax	5000
+SwiftUI	SwiftUI	5000
+Tailscale	Tailscale	5000
+Tailwind	Tailwind	5000
+TailwindCSS	TailwindCSS	5000
+TAR	TAR	5000
+Tauri	Tauri	5000
+TCP	TCP	5000
+Teams	Teams	5000
+Telegram	Telegram	5000
+Telnet	Telnet	5000
+TensorFlow	TensorFlow	5000
+TensorRT	TensorRT	5000
+Terminal	Terminal	5000
+Termius	Termius	5000
+Terraform	Terraform	5000
+TestCase	TestCase	5000
+TestFlight	TestFlight	5000
+TestPlan	TestPlan	5000
+TextKit	TextKit	5000
+Thunderbolt	Thunderbolt	5000
+TIFF	TIFF	5000
+Time Machine	TimeMachine	5000
+TLS	TLS	5000
+TOML	TOML	5000
+TPU	TPU	5000
+Transformer	Transformer	5000
+TravisCI	TravisCI	5000
+tvOS	tvOS	5000
+Twitch	Twitch	5000
+Twitter	Twitter	5000
+TypeScript	TypeScript	5000
+UART	UART	5000
+Ubuntu	Ubuntu	5000
+UDP	UDP	5000
+UEFI	UEFI	5000
+UI	UI	5000
+UIKit	UIKit	5000
+Unicode	Unicode	5000
+Unity	Unity	5000
+URI	URI	5000
+URL	URL	5000
+USB	USB	5000
+UTF	UTF	5000
+UX	UX	5000
+Vapor	Vapor	5000
+Vercel	Vercel	5000
+Vim	Vim	5000
+visionOS	visionOS	5000
+Visual Studio	VisualStudio	5000
+Vite	Vite	5000
+Vitest	Vitest	5000
+VLC	VLC	5000
+VMware	VMware	5000
+VoIP	VoIP	5000
+VPN	VPN	5000
+VSCode	VSCode	5000
+Vue	Vue	5000
+VuePress	VuePress	5000
+WAN	WAN	5000
+WASM	WASM	5000
+WatchKit	WatchKit	5000
+watchOS	WatchOS	5000
+WebAssembly	WebAssembly	5000
+WebAuthn	WebAuthn	5000
+Webdriver	Webdriver	5000
+WebGL	WebGL	5000
+WebGPU	WebGPU	5000
+WebKit	WebKit	5000
+WebP	WebP	5000
+Webpack	Webpack	5000
+WebRTC	WebRTC	5000
+WebSocket	WebSocket	5000
+WebStorm	WebStorm	5000
+WebView	WebView	5000
+WeChat	WeChat	5000
+WeWork	WeWork	5000
+WhatsApp	WhatsApp	5000
+Whisper	Whisper	5000
+WidgetKit	WidgetKit	5000
+Wi-Fi	WiFi	5000
+Windows	Windows	5000
+WLAN	WLAN	5000
+Word	Word	5000
+WordPress	WordPress	5000
+WSL	WSL	5000
+WWDC	WWDC	5000
+Xcode	Xcode	5000
+XcodeGen	XcodeGen	5000
+XCTest	XCTest	5000
+XCUITest	XCUITest	5000
+XLSX	XLSX	5000
+XML	XML	5000
+XPC	XPC	5000
+Xshell	Xshell	5000
+YAML	YAML	5000
+YouTube	YouTube	5000
+Zig	Zig	5000
+Zigbee	Zigbee	5000
+ZIP	ZIP	5000
+ZooKeeper	ZooKeeper	5000
+Zoom	Zoom	5000
+Zsh	Zsh	5000

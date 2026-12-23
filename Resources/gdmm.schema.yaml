@@ -1,0 +1,105 @@
+schema:
+  schema_id: gdmm
+  name: 猫猫输入法
+  version: "0.5.0"
+  dependencies: [melt_eng]
+
+switches:
+  - name: ascii_mode
+    reset: 0
+  - name: full_shape
+    reset: 0
+
+engine:
+  processors: [ascii_composer, recognizer, key_binder, speller, punctuator, selector, navigator, express_editor]
+  segmentors: [ascii_segmentor, matcher, abc_segmentor, punct_segmentor, fallback_segmentor]
+  translators: [punct_translator, script_translator, table_translator@melt_eng, table_translator@cn_en]
+  filters: [uniquifier]
+
+speller:
+  alphabet: abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ
+  delimiter: " '"
+  algebra:
+    __include: base_spelling
+    __append:
+      # 只派生常见误拼，保留原始输入和正常拼音。fuzz 的排序权重低于精确拼写。
+      # 韵母和声母相邻字母颠倒，如 hoa、tain、zhogn、jign、hzi。
+      - fuzz/^([bpmfdtnlgkhzcsryw]|[zcs]h)ao$/$1oa/
+      - fuzz/^([dtnljqxbpm])ian$/$1ain/
+      - fuzz/^([jqxnl])iang$/$1aing/
+      - fuzz/^([bpmfdtnlgkhjqxzcsryw]|[zcs]h)([iu]?[aeio])ng$/$1$2gn/
+      - fuzz/^([bpmfdtnlgkhjqxzcsryw]|[zcs]h)([iu]?)([aeio])ng$/$1$2n$3g/
+      - fuzz/^([zcs])h([aeiu].*)$/h$1$2/
+      - fuzz/^([zcs])h([aeiu])$/$1$2h/
+      - fuzz/^([wgkh])ai$/$1ia/
+      - fuzz/^([jqx])ie$/$1ei/
+      - fuzz/^([wfgkhz])ei$/$1ie/
+      - fuzz/^([jqxnl])ue$/$1eu/
+      - fuzz/^([gkh]|[zcs]h)ua(n|ng|i)?$/$1au$2/
+      - fuzz/^([dtnljqx])iao$/$1aio/
+      - fuzz/^([dtnljqx])iao$/$1ioa/
+      # 漏键，避免派生成其他有效音节。单声母漏韵母沿用下面的简拼。
+      - fuzz/^([bpmfdtnlgkhjqxzcsryw]|[zcs]h)[aeio]ng$/$1ng/
+      - fuzz/^([dtnlgrkhzcs]|[zcs]h)ong$/$1on/
+      - fuzz/^([jqx])iong$/$1ion/
+      - fuzz/^([bpmfdtnlgkhjqxzcsryw]|[zcs]h)ang$/$1ag/
+      - fuzz/^([bpmfdtnlgkhjqxzcsryw]|[zcs]h)ing$/$1ig/
+
+base_spelling:
+  - abbrev/^([a-z])[a-z]{1,5}$/$1/
+  - abbrev/^([zcs]h)[a-z]+$/$1/
+  - derive/^([nl])ve$/$1ue/
+  - derive/^([jqxy])u/$1v/
+  # 开发词典每个单词只存一份标准拼写，不派生两字母缩写，避免挤占中文。
+  - derive/^([a-zA-Z])((?=.*[A-Z])[a-zA-Z]{2,})$/\U$1\L$2/
+  - derive/^(?!(?i:gui|lan|wan)$)(?=.*[A-Z])[a-zA-Z]{3,}$/\L$0/
+  - derive/^(?=.*[A-Z])[a-zA-Z]{3,}$/\U$0/
+
+translator:
+  dictionary: cat_pinyin
+  # 保留早期中英文用户词库的文件名，升级后继续使用已有词频。
+  user_dict: guangdian_cat
+  enable_user_dict: true
+  enable_word_completion: true
+  initial_quality: 1.2
+  preedit_format:
+    - xform/(?<=[A-Z])\s(?=[A-Z])//
+
+melt_eng:
+  dictionary: melt_eng
+  user_dict: guangdian_cat_english
+  enable_user_dict: true
+  enable_sentence: false
+  initial_quality: 1.3
+  comment_format: ["xform/.*//"]
+
+cn_en:
+  dictionary: ""
+  user_dict: en_dicts/cn_en
+  db_class: stabledb
+  # 只匹配完整的中英混合词，避免输入 api 时优先补全到其他中文词。
+  enable_completion: false
+  enable_sentence: false
+  initial_quality: 1.8
+  comment_format: ["xform/.*//"]
+
+punctuator:
+  import_preset: default
+
+recognizer:
+  import_preset: default
+
+key_binder:
+  bindings:
+    - {when: has_menu, accept: minus, send: Page_Up}
+    - {when: has_menu, accept: equal, send: Page_Down}
+    - {when: composing, accept: KP_Enter, send: Return}
+
+editor:
+  bindings:
+    space: confirm
+    Return: commit_raw_input
+    Escape: cancel
+    BackSpace: revert
+    Delete: delete
+    Control+Delete: delete_candidate

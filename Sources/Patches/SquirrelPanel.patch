@@ -1,0 +1,251 @@
+--- SquirrelPanel.swift
++++ SquirrelPanel.swift
+@@ -5,13 +5,37 @@
+ //  Created by Leo Liu on 5/10/24.
+ //
+ 
++// Adapted from rime/squirrel 1.1.2 (GPL-3.0) for local appearance settings and candidate rows.
+ import AppKit
+ 
+ final class SquirrelPanel: NSPanel {
+   private let view: SquirrelView
+   private let back: NSVisualEffectView
+   var inputController: SquirrelInputController?
++  #if FRONTEND_TEST
++  // Exercise layout and visibility transitions without ever ordering a test panel onscreen.
++  private var offscreenVisible = false
++  override var isVisible: Bool { offscreenVisible }
++  #endif
++  var rowStarts: Set<Int> = []
++  var numberedCandidates = 0..<0
++  private var appliedStyle: CandidateAppearance?
++  private var candidateFont: NSFont = .systemFont(ofSize: 16)
++  private var numberFont: NSFont = .systemFont(ofSize: 12)
+ 
++  private func applyAppearance() {
++    let style = NSApp.squirrelAppDelegate.settings.appearance
++    guard appliedStyle != style else { return }
++    appliedStyle = style
++    candidateFont = style.font
++    numberFont = style.labelFont
++    for theme in [view.lightTheme, view.darkTheme] {
++      theme.highlightedBackColor = style.palette.highlight
++      theme.backgroundColor = .controlBackgroundColor
++      theme.borderColor = style.palette == .system ? .separatorColor : style.palette.accent.withAlphaComponent(0.28)
++    }
++  }
++
+   var position: NSRect
+   private var screenRect: NSRect = .zero
+   private var maxHeight: CGFloat = 0
+@@ -48,6 +72,7 @@
+     back.wantsLayer = true
+     back.layer?.mask = view.shape
+     let contentView = NSView()
++    contentView.wantsLayer = true
+     contentView.addSubview(back)
+     contentView.addSubview(view)
+     contentView.addSubview(view.textView)
+@@ -150,13 +175,19 @@
+   func hide() {
+     statusTimer?.invalidate()
+     statusTimer = nil
++    contentView?.layer?.removeAnimation(forKey: "candidateFade")
++    #if FRONTEND_TEST
++    offscreenVisible = false
++    #else
+     orderOut(nil)
++    #endif
+     maxHeight = 0
+   }
+ 
+   // Main function to add attributes to text output from librime
+   // swiftlint:disable:next cyclomatic_complexity function_parameter_count
+   func update(preedit: String, selRange: NSRange, caretPos: Int, candidates: [String], comments: [String], labels: [String], highlighted index: Int, page: Int, lastPage: Bool, update: Bool) {
++    applyAppearance()
+     if update {
+       self.preedit = preedit
+       self.selRange = selRange
+@@ -211,50 +242,55 @@
+     }
+ 
+     // candidates
++    let grid = CandidateGrid(words: candidates, hints: comments,
++                             rowStarts: linear && !vertical ? rowStarts : [],
++                             font: candidateFont, labelFont: numberFont, availableWidth: maxTextWidth())
+     var candidateRanges = [NSRange]()
+     for i in 0..<candidates.count {
+-      let attrs = i == index ? theme.highlightedAttrs : theme.attrs
+-      let labelAttrs = i == index ? theme.labelHighlightedAttrs : theme.labelAttrs
+-      let commentAttrs = i == index ? theme.commentHighlightedAttrs : theme.commentAttrs
++      var attrs = i == index ? theme.highlightedAttrs : theme.attrs
++      var labelAttrs = i == index ? theme.labelHighlightedAttrs : theme.labelAttrs
++      var commentAttrs = i == index ? theme.commentHighlightedAttrs : theme.commentAttrs
++      attrs[.font] = candidateFont
++      labelAttrs[.font] = numberFont
++      commentAttrs[.font] = numberFont
++      if i == index { labelAttrs[.foregroundColor] = NSColor.labelColor }
+ 
+-      let label = if theme.candidateFormat.contains(/\[label\]/) {
+-        if labels.count > 1 && i < labels.count {
+-          labels[i]
+-        } else if labels.count == 1 && i < labels.first!.count {
+-          // custom: A. B. C...
+-          String(labels.first![labels.first!.index(labels.first!.startIndex, offsetBy: i)])
++      let rowIndex = i - numberedCandidates.lowerBound
++      let label: String
++      if numberedCandidates.contains(i) && theme.candidateFormat.contains(/\[label\]/) {
++        if labels.count > 1 && rowIndex < labels.count {
++          label = labels[rowIndex]
++        } else if let custom = labels.first, labels.count == 1 && rowIndex < custom.count {
++          label = String(custom[custom.index(custom.startIndex, offsetBy: rowIndex)])
+         } else {
+-          // default: 1. 2. 3...
+-          "\(i+1)"
++          label = "\(rowIndex + 1)"
+         }
+       } else {
+-        ""
++        label = ""
+       }
+ 
+-      let candidate = candidates[i].precomposedStringWithCanonicalMapping
+-      let comment = comments[i].precomposedStringWithCanonicalMapping
++      let candidate = (grid?.words[i] ?? candidates[i]).precomposedStringWithCanonicalMapping
++      let comment = (grid?.hints[i] ?? comments[i]).precomposedStringWithCanonicalMapping
+ 
+-      let line = NSMutableAttributedString(string: theme.candidateFormat, attributes: labelAttrs)
+-      for range in line.string.ranges(of: /\[candidate\]/) {
+-        let convertedRange = convert(range: range, in: line.string)
+-        line.addAttributes(attrs, range: convertedRange)
+-        if candidate.count <= 5 {
+-          line.addAttribute(.noBreak, value: true, range: NSRange(location: convertedRange.location+1, length: convertedRange.length-1))
+-        }
++      // Compose literal runs. User phrases can themselves contain [comment] or [label].
++      let line = NSMutableAttributedString()
++      if grid != nil || !label.isEmpty {
++        // A figure space keeps adjacent tabs separate in TextKit, without
++        // exposing digits on inactive rows.
++        let prefix = label.isEmpty ? "\u{2007}" : label
++        let suffix = grid == nil ? " " : "\t"
++        line.append(NSAttributedString(string: prefix + suffix, attributes: labelAttrs))
+       }
+-      for range in line.string.ranges(of: /\[comment\]/) {
+-        line.addAttributes(commentAttrs, range: convert(range: range, in: line.string))
+-      }
+-      line.mutableString.replaceOccurrences(of: "[label]", with: label, range: NSRange(location: 0, length: line.length))
+-      let labeledLine = line.copy() as! NSAttributedString
+-      line.mutableString.replaceOccurrences(of: "[candidate]", with: candidate, range: NSRange(location: 0, length: line.length))
+-      line.mutableString.replaceOccurrences(of: "[comment]", with: comment, range: NSRange(location: 0, length: line.length))
+-
+-      if line.length <= 10 {
++      let labelWidth = linear ? 0 : line.size().width
++      line.append(NSAttributedString(string: candidate, attributes: attrs))
++      if !comment.isEmpty { line.append(NSAttributedString(string: " " + comment, attributes: commentAttrs)) }
++      if (2...10).contains(line.length) {
+         line.addAttribute(.noBreak, value: true, range: NSRange(location: 1, length: line.length-1))
+       }
+ 
+-      let lineSeparator = NSAttributedString(string: linear ? "  " : "\n", attributes: attrs)
++      let startsRow = rowStarts.contains(i)
++      let columnBreak = grid == nil ? "  " : "\t"
++      let lineSeparator = NSAttributedString(string: linear && !startsRow ? columnBreak : "\n", attributes: attrs)
+       if i > 0 {
+         text.append(lineSeparator)
+       }
+@@ -262,18 +298,24 @@
+       if vertical {
+         str.addAttribute(.verticalGlyphForm, value: 1, range: NSRange(location: 0, length: str.length))
+       }
+-      view.separatorWidth = str.boundingRect(with: .zero).width
++      if !startsRow {
++        view.separatorWidth = grid?.gap ?? str.boundingRect(with: .zero).width
++      }
+ 
+       let paragraphStyleCandidate = (i == 0 ? theme.firstParagraphStyle : theme.paragraphStyle).mutableCopy() as! NSMutableParagraphStyle
+       if linear {
+         paragraphStyleCandidate.paragraphSpacingBefore -= theme.linespace
+         paragraphStyleCandidate.lineSpacing = theme.linespace
+       }
+-      if !linear, let labelEnd = labeledLine.string.firstMatch(of: /\[(candidate|comment)\]/)?.range.lowerBound {
+-        let labelString = labeledLine.attributedSubstring(from: NSRange(location: 0, length: labelEnd.utf16Offset(in: labeledLine.string)))
+-        let labelWidth = labelString.boundingRect(with: .zero, options: [.usesLineFragmentOrigin]).width
+-        paragraphStyleCandidate.headIndent = labelWidth
++      if let grid {
++        paragraphStyleCandidate.tabStops = grid.stops
++        // A separator without tab stops uses AppKit's default 28-point tabs.
++        if i > 0 && !startsRow {
++          text.addAttribute(.paragraphStyle, value: paragraphStyleCandidate,
++                            range: NSRange(location: text.length - 1, length: 1))
++        }
+       }
++      if !linear { paragraphStyleCandidate.headIndent = labelWidth }
+       line.addAttribute(.paragraphStyle, value: paragraphStyleCandidate, range: NSRange(location: 0, length: line.length))
+ 
+       candidateRanges.append(NSRange(location: text.length, length: line.length))
+@@ -306,6 +348,7 @@
+   }
+ 
+   func load(config: SquirrelConfig, forDarkMode isDark: Bool) {
++    appliedStyle = nil
+     if isDark {
+       view.darkTheme = SquirrelTheme()
+       view.darkTheme.load(config: config, dark: true)
+@@ -325,17 +368,21 @@
+ 
+   func currentScreen() {
+     if let screen = NSScreen.main {
+-      screenRect = screen.frame
++      screenRect = screen.visibleFrame
+     }
+     for screen in NSScreen.screens where screen.frame.contains(position.origin) {
+-      screenRect = screen.frame
++      screenRect = screen.visibleFrame
+       break
+     }
+   }
+ 
+   func maxTextWidth() -> CGFloat {
+     let theme = view.currentTheme
+-    let font: NSFont = theme.font
++    if !rowStarts.isEmpty && linear && !vertical {
++      // Keep every numbered row on one physical line, including wide phrases.
++      return floor(0.94 * screenRect.width) - theme.edgeInset.width * 2 - theme.pagingOffset
++    }
++    let font: NSFont = candidateFont
+     let fontScale = font.pointSize / 12
+     let textWidthRatio = min(1, 1 / (vertical ? 4 : 3) + fontScale / 12)
+     let maxWidth = if vertical {
+@@ -448,8 +495,20 @@
+     }
+     alphaValue = theme.alpha
+     invalidateShadow()
++    // Present once per composition. Never delay key handling, redraws or selection.
++    if !isVisible && appliedStyle?.animate == true && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
++      let fade = CABasicAnimation(keyPath: "opacity")
++      fade.fromValue = 0.68
++      fade.toValue = 1
++      fade.duration = 0.085
++      fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
++      contentView?.layer?.add(fade, forKey: "candidateFade")
++    }
++    #if FRONTEND_TEST
++    offscreenVisible = true
++    #else
+     orderFront(nil)
+-    // voila!
++    #endif
+   }
+ 
+   func show(status message: String) {
+@@ -467,10 +526,4 @@
+       self.hide()
+     }
+   }
+-
+-  func convert(range: Range<String.Index>, in string: String) -> NSRange {
+-    let startPos = range.lowerBound.utf16Offset(in: string)
+-    let endPos = range.upperBound.utf16Offset(in: string)
+-    return NSRange(location: startPos, length: endPos - startPos)
+-  }
+ }
