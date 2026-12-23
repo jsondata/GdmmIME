@@ -348,11 +348,17 @@ static void testSettings(IMKInputController *controller, TestEditor *editor) {
           PanelVisible(),
           @"Prediction navigation with Left/Right arrows closed the panel");
     typeToday(controller, editor);
-    check(key(controller, editor, kVK_RightArrow, @"\uF703", NSEventModifierFlagFunction | NSEventModifierFlagNumericPad) &&
-          editor.selectedRange.location == 2 &&
+    check(editor.selectedRange.location == 3 &&
+          key(controller, editor, kVK_RightArrow, @"\uF703", NSEventModifierFlagFunction | NSEventModifierFlagNumericPad) &&
+          editor.selectedRange.location == 3 &&
           key(controller, editor, kVK_Space, @" ", 0) &&
           [editor.string isEqual:@"今天下午\u200B"],
           @"Right arrow moved cursor or Space did not select highlighted prediction");
+    typeToday(controller, editor);
+    editor.selectedRange = NSMakeRange(0, 0);
+    check(key(controller, editor, kVK_ANSI_2, @"2", 0) &&
+          [editor.string containsString:@"下午"] && ![editor.string containsString:@"2"],
+          @"Prediction digit selection failed on drifted selection");
     typeToday(controller, editor);
     check(key(controller, editor, kVK_ANSI_2, @"2", 0) && [editor.string isEqual:@"今天下午\u200B"],
           @"Prediction selection failed");

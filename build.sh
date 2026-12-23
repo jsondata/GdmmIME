@@ -102,6 +102,7 @@ for schema in gdmm gdmm_exact gdmm_wubi gdmm_mixed gdmm_mixed_exact; do
 done
 cp "$shared/en_dicts/cn_en.txt" "$contents/SharedSupport/en_dicts/"
 swift -module-cache-path "$build/modules" "$PWD/Sources/GenerateIcon.swift" "$contents/Resources/Cat.pdf"
+swift -module-cache-path "$build/modules" "$PWD/Sources/GenerateSkins.swift" "$contents/Resources/Skins"
 cp Resources/squirrel.yaml "$contents/SharedSupport/build/"
 cp "$deps/librime-source/LICENSE" "$contents/Resources/librime-LICENSE.txt"
 ./compile-frontend.sh "$contents" --universal

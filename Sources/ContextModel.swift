@@ -7,9 +7,10 @@ struct InputContext {
     private var end: Int?
     private var time: TimeInterval = 0
 
-    mutating func check(_ selection: NSRange?, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+    mutating func check(_ selection: NSRange?, allowMarkOffset: Bool = false, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         guard !tail.isEmpty else { return }
-        if now - time > 25 || selection?.length != 0 || selection?.location != end { self = Self() }
+        let validLocation = selection?.location == end || (allowMarkOffset && selection?.location == end.map { $0 + 1 })
+        if now - time > 25 || selection?.length != 0 || !validLocation { self = Self() }
     }
 
     mutating func append(_ word: String, selection: NSRange?,

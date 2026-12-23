@@ -168,12 +168,17 @@ final class SquirrelInputController: IMKInputController {
         case kVK_PageDown, kVK_ANSI_Equal, kVK_ANSI_RightBracket:
           navigatingPredictions = !list.last
         default:
-          navigatingPredictions = false
+          if let text = event.characters, let number = Int(text),
+             (1...list.visible.count).contains(number) {
+            navigatingPredictions = true
+          } else {
+            navigatingPredictions = false
+          }
         }
       } else {
         navigatingPredictions = false
       }
-      context.check(client?.selectedRange())
+      context.check(client?.selectedRange(), allowMarkOffset: predictionMarked)
       if context.previous.isEmpty && !navigatingPredictions { dismissPredictions() }
     }
     if event.type == .leftMouseDown || modifiers.contains(.capsLock) { clearContext() }
@@ -652,7 +657,12 @@ private extension SquirrelInputController {
     predictions = list
     if !predictionMarked && preedit.isEmpty {
       predictionMarked = true
-      client?.setMarkedText("\u{200B}", selectionRange: NSRange(location: 0, length: 0), replacementRange: .empty)
+      // Match show(preedit:) by styling the placeholder and placing the caret at
+      // its end so Chromium/Electron hosts (e.g. Antigravity) keep the caret visible.
+      let range = NSRange(location: 0, length: 1)
+      let attrs = mark(forStyle: kTSMHiliteSelectedRawText, at: range) as? [NSAttributedString.Key: Any] ?? [:]
+      let placeholder = NSAttributedString(string: "\u{200B}", attributes: attrs)
+      client?.setMarkedText(placeholder, selectionRange: NSRange(location: 1, length: 0), replacementRange: .empty)
     }
     let words = list.visible
     let highlighted = min(max(0, words.count - 1), max(0, list.offset))

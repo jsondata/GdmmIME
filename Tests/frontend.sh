@@ -37,6 +37,7 @@ trap 'rm -rf "$directory"' EXIT
 contents="$directory/Test.app/Contents"
 mkdir -p "$contents/MacOS" "$contents/Resources"
 cp "$app/Resources/Predictions.tsv" "$app/Resources/Cat.pdf" "$contents/Resources/"
+swift -module-cache-path "$PWD/.build/modules" "$PWD/Sources/GenerateSkins.swift" "$contents/Resources/Skins"
 cp "$info" "$contents/Info.plist"
 for key in CFBundleIdentifier TISInputSourceID; do
     plutil -replace "$key" -string local.GdmmIME.Tests "$contents/Info.plist"

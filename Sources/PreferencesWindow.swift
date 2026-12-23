@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 // The input method is an accessory app with no File menu to handle ⌘W.
 private final class SettingsPanel: NSPanel {
@@ -29,6 +30,48 @@ private final class SettingsContent: NSStackView {
     }
 }
 
+private final class PreviewStrip: NSStackView {
+    var skinBackground: NSColor?
+    var skinBorder: NSColor?
+    var skinTopSpace: CGFloat = 0
+    var skinOverlays: [(image: NSImage, overlay: SkinManifest.Overlay)] = []
+
+    override func draw(_ dirtyRect: NSRect) {
+        let bodyRect = NSRect(x: bounds.origin.x, y: bounds.origin.y,
+                              width: bounds.width, height: max(1, bounds.height - skinTopSpace))
+        if let skinBackground {
+            let path = NSBezierPath(roundedRect: bodyRect.insetBy(dx: 0.5, dy: 0.5), xRadius: 9, yRadius: 9)
+            skinBackground.setFill()
+            path.fill()
+            if let skinBorder {
+                skinBorder.setStroke()
+                path.stroke()
+            }
+        }
+        for (image, ov) in skinOverlays {
+            let drawW = ov.width * 0.88
+            let drawH = ov.height * 0.88
+            let x: CGFloat
+            switch ov.anchor {
+            case .topLeft: x = ov.offsetX
+            case .topRight: x = bodyRect.width - drawW - ov.offsetX
+            case .topCenter: x = (bodyRect.width - drawW) / 2 + ov.offsetX
+            case .bottomLeft: x = ov.offsetX
+            case .bottomRight: x = bodyRect.width - drawW - ov.offsetX
+            }
+            // Non-flipped coordinates: origin is bottom-left.
+            let y: CGFloat
+            switch ov.anchor {
+            case .topLeft, .topRight, .topCenter:
+                y = bodyRect.maxY - drawH - ov.offsetY * 0.88
+            case .bottomLeft, .bottomRight:
+                y = bodyRect.minY + ov.offsetY
+            }
+            image.draw(in: NSRect(x: x, y: y, width: drawW, height: drawH))
+        }
+    }
+}
+
 private final class PreviewItem: NSStackView {
     var highlight: NSColor?
 
@@ -41,9 +84,15 @@ private final class PreviewItem: NSStackView {
 
 final class PreferencesWindow: NSWindowController {
     var onManage: (() -> Void)?
+    var onImportSkin: ((URL) -> Void)?
+    var onOpenSkins: (() -> Void)?
     private var settings: CatSettings
+    private var skins: [LoadedSkin]
     private let onChange: (CatSettings) -> Void
     private let onClear: () -> Void
+    private let skinPicker = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let importSkinButton = NSButton(title: "导入皮肤…", target: nil, action: nil)
+    private let openSkinsButton = NSButton(title: "打开皮肤目录", target: nil, action: nil)
     private let inputScheme = NSPopUpButton(frame: .zero, pullsDown: false)
     private let pageSizes = NSSegmentedControl(labels: (3...9).map(String.init),
                                                trackingMode: .selectOne, target: nil, action: nil)
@@ -61,7 +110,7 @@ final class PreferencesWindow: NSWindowController {
     private let typeface = NSPopUpButton(frame: .zero, pullsDown: false)
     private let pointSize = NSSegmentedControl(labels: CandidateAppearance.sizes.map(String.init),
                                               trackingMode: .selectOne, target: nil, action: nil)
-    private let previews = [NSStackView(), NSStackView()]
+    private let previews = [PreviewStrip(), PreviewStrip()]
     private let tabs = NSSegmentedControl(labels: ["输入", "外观", "隐私与词库"],
                                          trackingMode: .selectOne, target: nil, action: nil)
     private let body = NSView()
@@ -70,8 +119,9 @@ final class PreferencesWindow: NSWindowController {
     private let reset = NSButton(title: "恢复默认设置", target: nil, action: nil)
     private let clear = NSButton(title: "清除联想记录…", target: nil, action: nil)
 
-    init(settings: CatSettings, onChange: @escaping (CatSettings) -> Void, onClear: @escaping () -> Void) {
+    init(settings: CatSettings, skins: [LoadedSkin] = [], onChange: @escaping (CatSettings) -> Void, onClear: @escaping () -> Void) {
         self.settings = settings
+        self.skins = skins
         self.onChange = onChange
         self.onClear = onClear
         // A nonactivating panel lets the editor keep its place when preferences close.
@@ -105,6 +155,22 @@ final class PreferencesWindow: NSWindowController {
         refresh()
     }
 
+    func updateSkins(_ list: [LoadedSkin], settings value: CatSettings) {
+        skins = list
+        settings = value
+        rebuildSkinPicker()
+        refresh()
+    }
+
+    private func rebuildSkinPicker() {
+        skinPicker.removeAllItems()
+        skinPicker.addItem(withTitle: "纯色配色（上方选择）")
+        for skin in skins {
+            let suffix = skin.isBuiltIn ? "（内置）" : "（导入）"
+            skinPicker.addItem(withTitle: skin.name + suffix)
+        }
+    }
+
     private func makeContent() -> NSView {
         let icon = NSImageView()
         if let url = Bundle.main.url(forResource: "Cat", withExtension: "pdf"), let image = NSImage(contentsOf: url) {
@@ -136,26 +202,49 @@ final class PreferencesWindow: NSWindowController {
         typeface.widthAnchor.constraint(equalToConstant: 164).isActive = true
         inputScheme.addItems(withTitles: InputScheme.allCases.map(\.title))
         inputScheme.setAccessibilityLabel("输入方案")
+        skinPicker.setAccessibilityLabel("皮肤包")
+        skinPicker.widthAnchor.constraint(equalToConstant: 196).isActive = true
+        skinPicker.target = self
+        skinPicker.action = #selector(changeSkin)
+        importSkinButton.target = self
+        importSkinButton.action = #selector(importSkin)
+        openSkinsButton.target = self
+        openSkinsButton.action = #selector(openSkinsFolder)
+        rebuildSkinPicker()
         palette.setAccessibilityLabel("配色")
         pointSize.setAccessibilityLabel("字号")
         for control in [inputScheme, pageSizes, expandedRows, predictions, learning, privateMode, allLearning, contextual,
-                        correction, animate, palette, typeface, pointSize] as [NSControl] {
+                        correction, animate, typeface, pointSize] as [NSControl] {
             control.target = self
             control.action = #selector(changeSettings)
         }
+        palette.target = self
+        palette.action = #selector(changePalette)
         pageSizes.setAccessibilityLabel("每行候选词数量")
         expandedRows.setAccessibilityLabel("展开行数")
         expandedRows.setAccessibilityHelp("按下方向键展开候选窗时，最多显示的行数。")
-        for control in [pageSizes, expandedRows, palette, pointSize] {
+        for control in [pageSizes, expandedRows, pointSize] {
             let width = CGFloat(266 / control.segmentCount)
             for index in 0..<control.segmentCount { control.setWidth(width, forSegment: index) }
         }
+        let paletteWidth = floor(488 / CGFloat(palette.segmentCount))
+        for index in 0..<palette.segmentCount { palette.setWidth(paletteWidth, forSegment: index) }
         for preview in previews {
             preview.identifier = NSUserInterfaceItemIdentifier("candidatePreview")
             preview.spacing = 2
             preview.alignment = .centerY
-            preview.heightAnchor.constraint(equalToConstant: 42).isActive = true
+            preview.edgeInsets = NSEdgeInsets(top: 3, left: 6, bottom: 3, right: 6)
+            preview.heightAnchor.constraint(greaterThanOrEqualToConstant: 46).isActive = true
         }
+        let skinSection = NSStackView(views: [label("皮肤", weight: .medium), palette])
+        skinSection.orientation = .vertical
+        skinSection.alignment = .leading
+        skinSection.spacing = 8
+        openSkinsButton.setContentHuggingPriority(.required, for: .horizontal)
+        importSkinButton.setContentHuggingPriority(.required, for: .horizontal)
+        let skinHint = label("支持文件夹、.zip 或 .gdmm-skin 皮肤包。", size: 12, color: .secondaryLabelColor)
+        skinHint.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let skinActions = row([skinHint, NSView(), openSkinsButton, importSkinButton])
         pages = [
             page([
                 group([
@@ -173,7 +262,9 @@ final class PreferencesWindow: NSWindowController {
             page([
                 group([row([previews[1], NSView()])]),
                 group([
-                    setting("配色", palette),
+                    row([label("皮肤包", weight: .medium), NSView(), skinPicker]),
+                    skinActions,
+                    skinSection,
                     setting("候选字体", typeface),
                     setting("字号", pointSize),
                     option("淡入动画", control: animate, detail: "开启系统「减弱动态效果」后自动停用。")
@@ -306,6 +397,11 @@ final class PreferencesWindow: NSWindowController {
         learning.state = settings.learnPredictions ? .on : .off
         learning.isEnabled = settings.predictions && settings.learningEnabled && !settings.privateMode
         let style = settings.appearance
+        if let skinID = style.skinID, let idx = skins.firstIndex(where: { $0.id == skinID }) {
+            skinPicker.selectItem(at: idx + 1)
+        } else {
+            skinPicker.selectItem(at: 0)
+        }
         palette.selectedSegment = CandidateAppearance.Palette.allCases.firstIndex(of: style.palette) ?? 0
         palette.selectedSegmentBezelColor = style.palette.accent
         typeface.selectItem(at: CandidateAppearance.Typeface.allCases.firstIndex(of: style.typeface) ?? 0)
@@ -315,22 +411,70 @@ final class PreferencesWindow: NSWindowController {
         for preview in previews { renderPreview(preview, style: style) }
     }
 
-    private func renderPreview(_ preview: NSStackView, style: CandidateAppearance) {
+    private func renderPreview(_ preview: PreviewStrip, style: CandidateAppearance) {
         preview.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let customSkin = style.skinID.flatMap { id in skins.first { $0.id == id } }
+        let palette = style.palette
+        let bg = customSkin?.manifest.backgroundColor ?? palette.background
+        let border = customSkin?.manifest.borderColor ?? palette.border
+        let hl = customSkin?.manifest.highlightColor ?? palette.highlight
+        let textColor = customSkin?.manifest.textColor ?? palette.text
+        let hlTextColor = customSkin?.manifest.highlightedTextColor ?? palette.highlightedText
+        let labelColor = customSkin?.manifest.labelColor ?? palette.label
+        let hlLabelColor = customSkin?.manifest.highlightedLabelColor ?? palette.highlightedLabel
+        let topSpace = customSkin?.manifest.resolvedTopSpace ?? 0
+        preview.skinBackground = bg
+        preview.skinBorder = border
+        preview.skinTopSpace = topSpace
+        preview.skinOverlays = customSkin?.overlays ?? []
+        preview.edgeInsets = NSEdgeInsets(top: 3 + topSpace, left: 6, bottom: 3, right: 6)
+        preview.needsDisplay = true
         let words = ["猫", "毛", "冒", "帽", "茂", "矛", "贸", "卯", "茅"]
         for (index, word) in words.prefix(settings.pageSize).enumerated() {
             let first = index == 0
-            let number = label(String(index + 1), color: first ? .labelColor : .secondaryLabelColor)
+            let number = label(String(index + 1), color: first ? hlLabelColor : labelColor)
             number.font = style.labelFont
-            let text = label(word)
+            let text = label(word, color: first ? hlTextColor : textColor)
             text.font = style.font
             let item = PreviewItem(views: [number, text])
             item.alignment = .centerY
             item.spacing = 3
             item.edgeInsets = NSEdgeInsets(top: 4, left: 6, bottom: 4, right: 6)
-            if first { item.highlight = style.palette.highlight }
+            if first { item.highlight = hl }
             preview.addArrangedSubview(item)
         }
+    }
+
+    @objc private func changeSkin() {
+        let index = skinPicker.indexOfSelectedItem
+        if index <= 0 || !skins.indices.contains(index - 1) {
+            settings.appearance.skinID = nil
+        } else {
+            settings.appearance.skinID = skins[index - 1].id
+        }
+        refresh()
+        onChange(settings)
+    }
+
+    @objc private func importSkin() {
+        guard let window else { return }
+        let panel = NSOpenPanel()
+        panel.title = "导入皮肤包"
+        panel.message = "请选择包含 skin.json 的皮肤文件夹，或 .zip / .gdmm-skin 压缩包。"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        var types: [UTType] = [.zip, .folder]
+        if let custom = UTType(filenameExtension: "gdmm-skin") { types.append(custom) }
+        panel.allowedContentTypes = types
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            self?.onImportSkin?(url)
+        }
+    }
+
+    @objc private func openSkinsFolder() {
+        onOpenSkins?()
     }
 
     @objc private func changeSettings() {
@@ -349,6 +493,11 @@ final class PreferencesWindow: NSWindowController {
         settings.appearance.animate = animate.state == .on
         refresh()
         onChange(settings)
+    }
+
+    @objc private func changePalette() {
+        settings.appearance.skinID = nil
+        changeSettings()
     }
 
     @objc private func restoreDefaults() {

@@ -1,6 +1,6 @@
 --- SquirrelPanel.swift
 +++ SquirrelPanel.swift
-@@ -5,19 +5,44 @@
+@@ -5,19 +5,62 @@
  //  Created by Leo Liu on 5/10/24.
  //
  
@@ -22,16 +22,34 @@
 +  private var candidateFont: NSFont = .systemFont(ofSize: 16)
 +  private var numberFont: NSFont = .systemFont(ofSize: 12)
  
++  private var activeSkin: LoadedSkin? {
++    showingStatus ? nil : NSApp.squirrelAppDelegate.activeSkin
++  }
++
 +  private func applyAppearance() {
 +    let style = NSApp.squirrelAppDelegate.settings.appearance
-+    guard appliedStyle != style else { return }
++    let customSkin = NSApp.squirrelAppDelegate.activeSkin
++    guard appliedStyle != style || view.activeSkin != customSkin else { return }
 +    appliedStyle = style
++    view.activeSkin = customSkin
++    view.skinTopSpace = customSkin?.manifest.resolvedTopSpace ?? 0
 +    candidateFont = style.font
 +    numberFont = style.labelFont
-+    for theme in [view.lightTheme, view.darkTheme] {
-+      theme.highlightedBackColor = style.palette.highlight
-+      theme.backgroundColor = .controlBackgroundColor
-+      theme.borderColor = style.palette == .system ? .separatorColor : style.palette.accent.withAlphaComponent(0.28)
++    if let custom = customSkin {
++      view.pagingTintColor = custom.manifest.textColor
++      for theme in [view.lightTheme, view.darkTheme] {
++        theme.highlightedBackColor = custom.manifest.highlightColor
++        theme.backgroundColor = custom.manifest.backgroundColor
++        theme.borderColor = custom.manifest.borderColor
++      }
++    } else {
++      let skin = style.palette
++      view.pagingTintColor = skin.text
++      for theme in [view.lightTheme, view.darkTheme] {
++        theme.highlightedBackColor = skin.highlight
++        theme.backgroundColor = skin.background
++        theme.borderColor = skin.border
++      }
 +    }
 +  }
 +
@@ -45,7 +63,7 @@
  
    private var preedit: String = ""
    private var selRange: NSRange = .empty
-@@ -48,6 +73,7 @@
+@@ -48,6 +91,7 @@
      back.wantsLayer = true
      back.layer?.mask = view.shape
      let contentView = NSView()
@@ -53,7 +71,7 @@
      contentView.addSubview(back)
      contentView.addSubview(view)
      contentView.addSubview(view.textView)
-@@ -150,13 +176,22 @@
+@@ -150,13 +194,22 @@
    func hide() {
      statusTimer?.invalidate()
      statusTimer = nil
@@ -76,7 +94,7 @@
      if update {
        self.preedit = preedit
        self.selRange = selRange
-@@ -174,6 +209,9 @@
+@@ -174,6 +227,9 @@
        statusMessage = ""
        statusTimer?.invalidate()
        statusTimer = nil
@@ -86,7 +104,7 @@
      } else {
        if !statusMessage.isEmpty {
          show(status: statusMessage)
-@@ -211,50 +249,55 @@
+@@ -211,50 +267,59 @@
      }
  
      // candidates
@@ -101,10 +119,14 @@
 +      var attrs = i == index ? theme.highlightedAttrs : theme.attrs
 +      var labelAttrs = i == index ? theme.labelHighlightedAttrs : theme.labelAttrs
 +      var commentAttrs = i == index ? theme.commentHighlightedAttrs : theme.commentAttrs
++      let skin = (appliedStyle ?? NSApp.squirrelAppDelegate.settings.appearance).palette
++      let custom = NSApp.squirrelAppDelegate.activeSkin?.manifest
 +      attrs[.font] = candidateFont
++      attrs[.foregroundColor] = i == index ? (custom?.highlightedTextColor ?? skin.highlightedText) : (custom?.textColor ?? skin.text)
 +      labelAttrs[.font] = numberFont
++      labelAttrs[.foregroundColor] = i == index ? (custom?.highlightedLabelColor ?? skin.highlightedLabel) : (custom?.labelColor ?? skin.label)
 +      commentAttrs[.font] = numberFont
-+      if i == index { labelAttrs[.foregroundColor] = NSColor.labelColor }
++      commentAttrs[.foregroundColor] = i == index ? (custom?.highlightedLabelColor ?? skin.highlightedLabel) : (custom?.labelColor ?? skin.label)
  
 -      let label = if theme.candidateFormat.contains(/\[label\]/) {
 -        if labels.count > 1 && i < labels.count {
@@ -173,7 +195,7 @@
        if i > 0 {
          text.append(lineSeparator)
        }
-@@ -262,18 +305,24 @@
+@@ -262,18 +327,24 @@
        if vertical {
          str.addAttribute(.verticalGlyphForm, value: 1, range: NSRange(location: 0, length: str.length))
        }
@@ -203,7 +225,7 @@
        line.addAttribute(.paragraphStyle, value: paragraphStyleCandidate, range: NSRange(location: 0, length: line.length))
  
        candidateRanges.append(NSRange(location: text.length, length: line.length))
-@@ -306,6 +355,7 @@
+@@ -306,6 +377,7 @@
    }
  
    func load(config: SquirrelConfig, forDarkMode isDark: Bool) {
@@ -211,7 +233,7 @@
      if isDark {
        view.darkTheme = SquirrelTheme()
        view.darkTheme.load(config: config, dark: true)
-@@ -325,17 +375,21 @@
+@@ -325,17 +397,21 @@
  
    func currentScreen() {
      if let screen = NSScreen.main {
@@ -236,10 +258,11 @@
      let fontScale = font.pointSize / 12
      let textWidthRatio = min(1, 1 / (vertical ? 4 : 3) + fontScale / 12)
      let maxWidth = if vertical {
-@@ -359,9 +413,11 @@
+@@ -359,9 +435,12 @@
        self.appearance = NSAppearance(named: .aqua)
      }
  
++    let topSpace: CGFloat = showingStatus ? 0 : (view.activeSkin?.manifest.resolvedTopSpace ?? 0)
 +    let inset = showingStatus ? NSSize(width: 10, height: 6) : theme.edgeInset
 +    let pagingOffset: CGFloat = showingStatus ? 0 : theme.pagingOffset
      // Break line if the text is too long, based on screen size.
@@ -249,7 +272,7 @@
      view.textContainer.size = NSSize(width: textWidth, height: maxTextHeight)
  
      var panelRect = NSRect.zero
-@@ -395,10 +451,10 @@
+@@ -395,10 +474,10 @@
          panelRect.origin.x += preeditRect.height + theme.edgeInset.width
        }
      } else {
@@ -258,13 +281,13 @@
 -      panelRect.size.width += theme.pagingOffset
 -      panelRect.origin = NSPoint(x: position.minX - theme.pagingOffset, y: position.minY - SquirrelTheme.offsetHeight - panelRect.height)
 +      panelRect.size = NSSize(width: min(0.95 * screenRect.width, contentRect.width + inset.width * 2),
-+                              height: min(0.95 * screenRect.height, contentRect.height + inset.height * 2))
++                              height: min(0.95 * screenRect.height, contentRect.height + inset.height * 2) + topSpace)
 +      panelRect.size.width += pagingOffset
-+      panelRect.origin = NSPoint(x: position.minX, y: position.minY - SquirrelTheme.offsetHeight - panelRect.height)
++      panelRect.origin = NSPoint(x: position.minX, y: position.minY - SquirrelTheme.offsetHeight - panelRect.height + topSpace)
      }
      if panelRect.maxX > screenRect.maxX {
        panelRect.origin.x = screenRect.maxX - panelRect.width
-@@ -434,13 +490,13 @@
+@@ -434,13 +513,14 @@
  
      view.frame = contentView!.bounds
      view.textView.frame = contentView!.bounds
@@ -272,18 +295,19 @@
 -    view.textView.frame.origin.x += theme.pagingOffset
 -    view.textView.textContainerInset = theme.edgeInset
 +    view.textView.frame.size.width -= pagingOffset
++    view.textView.frame.size.height = max(0, view.textView.frame.size.height - topSpace)
 +    if vertical { view.textView.frame.origin.x += pagingOffset }
 +    view.textView.textContainerInset = inset
  
 -    if theme.translucency {
-+    if theme.translucency && !showingStatus {
++    if theme.translucency && !showingStatus && view.activeSkin == nil {
        back.frame = contentView!.bounds
 -      back.frame.size.width += theme.pagingOffset
 +      back.frame.size.width += pagingOffset
        back.appearance = NSApp.effectiveAppearance
        back.isHidden = false
      } else {
-@@ -448,29 +504,71 @@
+@@ -448,29 +528,71 @@
      }
      alphaValue = theme.alpha
      invalidateShadow()

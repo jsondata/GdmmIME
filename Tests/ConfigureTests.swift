@@ -24,7 +24,55 @@ func configureTestApp() {
     precondition(CatSettings.load(from: file) == CatSettings())
     testPreferences()
     testStatusBadge()
+    testSkins()
     testWideGrid()
+}
+
+private func testSkins() {
+    let panel = testDelegate.panel!
+    let original = testDelegate.settings
+    defer {
+        panel.hide()
+        testDelegate.updateSettings(original)
+    }
+    precondition(testDelegate.skins.contains { $0.id == "cat-ear-cream" && !$0.overlays.isEmpty && $0.backgroundImage != nil },
+                 "Missing built-in cat-ear-cream skin")
+    precondition(testDelegate.skins.contains { $0.id == "cat-ear-dark" && !$0.overlays.isEmpty && $0.backgroundImage != nil },
+                 "Missing built-in cat-ear-dark skin")
+    // Measure plain panel height vs cat-ear skin height (must add topSpace for protruding ears).
+    panel.position = NSRect(x: 200, y: 200, width: 1, height: 18)
+    panel.rowStarts = []
+    panel.numberedCandidates = 0..<2
+    var plain = original
+    plain.appearance.skinID = nil
+    testDelegate.updateSettings(plain)
+    panel.update(preedit: "", selRange: .empty, caretPos: 0, candidates: ["猫猫", "你好"], comments: ["", ""],
+                 labels: [], highlighted: 0, page: 0, lastPage: true, update: true)
+    let plainHeight = panel.frame.height
+    var ear = original
+    ear.appearance.skinID = "cat-ear-cream"
+    testDelegate.updateSettings(ear)
+    panel.update(preedit: "", selRange: .empty, caretPos: 0, candidates: ["猫猫", "你好"], comments: ["", ""],
+                 labels: [], highlighted: 0, page: 0, lastPage: true, update: true)
+    precondition(panel.frame.height >= plainHeight + 13, "Expected cat-ear skin to reserve topSpace, plain=\(plainHeight) ear=\(panel.frame.height)")
+    // Test safe folder import + rejection of path traversal.
+    let fm = FileManager.default
+    let customDir = profile.appendingPathComponent("custom-skin-src", isDirectory: true)
+    try! fm.createDirectory(at: customDir, withIntermediateDirectories: true)
+    let manifest = ##"{"id":"test-imported","name":"测试皮肤","background":"#FFFFFF","highlight":"#FFE0B2","text":"#222222"}"##
+    try! Data(manifest.utf8).write(to: customDir.appendingPathComponent("skin.json"))
+    let imported = try! testDelegate.importSkin(from: customDir)
+    precondition(imported.id == "test-imported" && testDelegate.activeSkin?.id == "test-imported")
+    try! testDelegate.removeSkin(id: "test-imported")
+    precondition(testDelegate.activeSkin == nil)
+    let badDir = profile.appendingPathComponent("bad-skin-src", isDirectory: true)
+    try! fm.createDirectory(at: badDir, withIntermediateDirectories: true)
+    let badManifest = #"{"id":"bad","name":"Bad","backgroundImage":"../secret.png"}"#
+    try! Data(badManifest.utf8).write(to: badDir.appendingPathComponent("skin.json"))
+    var rejected = false
+    do { _ = try SkinStore.importSkin(from: badDir, into: testDelegate.skinsDirectory) } catch { rejected = true }
+    precondition(rejected, "Expected path traversal skin to be rejected")
+    print("Skin engine passed: built-in cat-ear skins, topSpace, import/remove and traversal guard")
 }
 
 private func testStatusBadge() {
@@ -148,6 +196,12 @@ private func testPreferences() {
                  labels: [], highlighted: 0, page: 0, lastPage: true, update: true)
     let text = panel.contentView!.subviews.compactMap { $0 as? NSTextView }.first!.textContentStorage!.attributedString!
     precondition(text.string == "1 猫[comment] 联想" && text.attribute(.font, at: 2, effectiveRange: nil) as? NSFont == expected.font)
+    for (index, skin) in CandidateAppearance.Palette.allCases.enumerated() {
+        palette.selectedSegment = index
+        send(palette)
+        precondition(CatSettings.load(from: file).appearance.palette == skin)
+    }
+    precondition(CandidateAppearance.Palette.allCases.count == 8)
     precondition(panel.contentView?.layer?.animation(forKey: "candidateFade") == nil)
     panel.hide()
     page(2)

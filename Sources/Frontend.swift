@@ -12,9 +12,15 @@ final class CatDelegate: NSObject, NSApplicationDelegate {
     let controllers = NSHashTable<SquirrelInputController>.weakObjects()
     private(set) var settings: CatSettings
     private let settingsURL: URL
+    let skinsDirectory: URL
+    private(set) var skins: [LoadedSkin] = []
+    var activeSkin: LoadedSkin? {
+        guard let id = settings.appearance.skinID else { return nil }
+        return skins.first { $0.id == id }
+    }
     lazy var library = PersonalLibrary(self)
     private lazy var libraryWindow = LibraryWindow(library: library)
-    private(set) lazy var preferences = PreferencesWindow(settings: settings, onChange: { [weak self] in
+    private(set) lazy var preferences = PreferencesWindow(settings: settings, skins: skins, onChange: { [weak self] in
         self?.updateSettings($0)
     }, onClear: { [weak self] in
         self?.panel?.inputController?.dismissPredictions()
@@ -28,12 +34,38 @@ final class CatDelegate: NSObject, NSApplicationDelegate {
     init(directory: URL) {
         contextModel = ContextModel(url: directory.appendingPathComponent("personal.json"))
         settingsURL = directory.appendingPathComponent("preferences.json")
+        skinsDirectory = SkinStore.userSkinsDirectory(in: directory)
+        skins = SkinStore.loadAll(userDirectory: skinsDirectory)
         settings = CatSettings.load(from: settingsURL)
         suggestions = LocalSuggestions(
             seedURL: Bundle.main.resourceURL!.appendingPathComponent("Predictions.tsv"),
             userURL: directory.appendingPathComponent("suggestions.json"))
         candidateChoices = RecentCandidateChoices(url: directory.appendingPathComponent("candidate-choices.json"))
         super.init()
+    }
+
+    func reloadSkins() {
+        skins = SkinStore.loadAll(userDirectory: skinsDirectory)
+        preferences.updateSkins(skins, settings: settings)
+    }
+
+    func importSkin(from url: URL) throws -> LoadedSkin {
+        let skin = try SkinStore.importSkin(from: url, into: skinsDirectory)
+        reloadSkins()
+        var next = settings
+        next.appearance.skinID = skin.id
+        updateSettings(next)
+        return skin
+    }
+
+    func removeSkin(id: String) throws {
+        try SkinStore.removeSkin(id: id, in: skinsDirectory)
+        reloadSkins()
+        if settings.appearance.skinID == id {
+            var next = settings
+            next.appearance.skinID = nil
+            updateSettings(next)
+        }
     }
 
     func configure() -> Bool {
@@ -87,6 +119,16 @@ final class CatDelegate: NSObject, NSApplicationDelegate {
     @objc func showPreferences() {
         panel?.inputController?.dismissPredictions()
         preferences.onManage = { [weak self] in self?.libraryWindow.present() }
+        preferences.onImportSkin = { [weak self] url in
+            guard let self else { return }
+            do { _ = try self.importSkin(from: url) }
+            catch { self.showWarning(error.localizedDescription) }
+        }
+        preferences.onOpenSkins = { [weak self] in
+            guard let self else { return }
+            try? FileManager.default.createDirectory(at: self.skinsDirectory, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(self.skinsDirectory)
+        }
         preferences.present()
     }
 

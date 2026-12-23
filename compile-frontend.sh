@@ -7,7 +7,7 @@ source="$deps/squirrel-source/sources"
 rime="$deps/librime-source"
 bootstrap=Sources/main.m
 swift_sources=(Sources/Frontend.swift Sources/SquirrelInputController.swift
-               Sources/CatSettings.swift Sources/CandidateGrid.swift Sources/CandidateGlyphCoverage.swift
+               Sources/CatSettings.swift Sources/SkinPackage.swift Sources/CandidateGrid.swift Sources/CandidateGlyphCoverage.swift
                Sources/LocalSuggestions.swift Sources/RecentCandidateChoices.swift
                Sources/PreferencesWindow.swift Sources/ContextModel.swift Sources/InputOptions.swift Sources/RimeLexicon.swift
                Sources/MixedInput.swift Sources/PersonalLibrary.swift Sources/LibraryWindow.swift)

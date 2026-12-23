@@ -2,7 +2,7 @@ import AppKit
 
 struct CandidateAppearance: Codable, Equatable {
     enum Palette: String, CaseIterable, Codable {
-        case system, jade, indigo, rose
+        case system, jade, indigo, rose, paper, obsidian, sakura, matcha
 
         var title: String {
             switch self {
@@ -10,24 +10,104 @@ struct CandidateAppearance: Codable, Equatable {
             case .jade: return "青玉"
             case .indigo: return "靛蓝"
             case .rose: return "蔷薇"
+            case .paper: return "宣纸"
+            case .obsidian: return "曜黑"
+            case .sakura: return "樱粉"
+            case .matcha: return "抹茶"
             }
+        }
+
+        private static func dynamic(light: NSColor, dark: NSColor) -> NSColor {
+            NSColor(name: nil) { appearance in
+                appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            }
+        }
+
+        private static func rgb(_ hex: UInt32, alpha: CGFloat = 1) -> NSColor {
+            NSColor(srgbRed: CGFloat((hex >> 16) & 0xff) / 255,
+                    green: CGFloat((hex >> 8) & 0xff) / 255,
+                    blue: CGFloat(hex & 0xff) / 255,
+                    alpha: alpha)
         }
 
         var accent: NSColor {
             switch self {
             case .system: return .controlAccentColor
-            case .jade: return NSColor(srgbRed: 0.01, green: 0.59, blue: 0.50, alpha: 1)
-            case .indigo: return NSColor(srgbRed: 0.36, green: 0.38, blue: 0.98, alpha: 1)
-            case .rose: return NSColor(srgbRed: 0.89, green: 0.25, blue: 0.42, alpha: 1)
+            case .jade: return Self.rgb(0x039680)
+            case .indigo: return Self.rgb(0x5C61FA)
+            case .rose: return Self.rgb(0xE3406B)
+            case .paper: return Self.rgb(0xC9893B)
+            case .obsidian: return Self.rgb(0x3B82F6)
+            case .sakura: return Self.rgb(0xEB6B97)
+            case .matcha: return Self.rgb(0x5E9E47)
             }
         }
 
-        // Keep system text foreground colors for contrast in both appearances.
+        var background: NSColor {
+            switch self {
+            case .system: return .controlBackgroundColor
+            case .jade: return Self.dynamic(light: Self.rgb(0xF2FBF9), dark: Self.rgb(0x10211E))
+            case .indigo: return Self.dynamic(light: Self.rgb(0xF3F5FF), dark: Self.rgb(0x141729))
+            case .rose: return Self.dynamic(light: Self.rgb(0xFFF4F7), dark: Self.rgb(0x241319))
+            case .paper: return Self.dynamic(light: Self.rgb(0xFAF5EC), dark: Self.rgb(0x211B14))
+            case .obsidian: return Self.rgb(0x161618)
+            case .sakura: return Self.dynamic(light: Self.rgb(0xFFF5F8), dark: Self.rgb(0x26151C))
+            case .matcha: return Self.dynamic(light: Self.rgb(0xF3F8F1), dark: Self.rgb(0x152014))
+            }
+        }
+
+        var border: NSColor {
+            switch self {
+            case .system: return .separatorColor
+            case .obsidian: return NSColor.white.withAlphaComponent(0.16)
+            default: return accent.withAlphaComponent(0.32)
+            }
+        }
+
         var highlight: NSColor {
-            if self == .system { return .selectedTextBackgroundColor }
-            return NSColor(name: nil) { appearance in
-                let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                return self.accent.withAlphaComponent(dark ? 0.43 : 0.22)
+            switch self {
+            case .system: return .selectedTextBackgroundColor
+            case .obsidian: return accent.withAlphaComponent(0.88)
+            default:
+                return NSColor(name: nil) { appearance in
+                    let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                    return self.accent.withAlphaComponent(dark ? 0.43 : 0.22)
+                }
+            }
+        }
+
+        var text: NSColor {
+            switch self {
+            case .system: return .labelColor
+            case .jade: return Self.dynamic(light: Self.rgb(0x133833), dark: Self.rgb(0xE2F5F1))
+            case .indigo: return Self.dynamic(light: Self.rgb(0x1E234A), dark: Self.rgb(0xE7EAFF))
+            case .rose: return Self.dynamic(light: Self.rgb(0x4A1B29), dark: Self.rgb(0xFFE6EE))
+            case .paper: return Self.dynamic(light: Self.rgb(0x33291E), dark: Self.rgb(0xF2E9DB))
+            case .obsidian: return Self.rgb(0xE5E5EA)
+            case .sakura: return Self.dynamic(light: Self.rgb(0x522133), dark: Self.rgb(0xFFE6F0))
+            case .matcha: return Self.dynamic(light: Self.rgb(0x243A1E), dark: Self.rgb(0xE3F0DF))
+            }
+        }
+
+        var highlightedText: NSColor {
+            switch self {
+            case .obsidian: return .white
+            default: return text
+            }
+        }
+
+        var label: NSColor {
+            switch self {
+            case .system: return .secondaryLabelColor
+            case .obsidian: return NSColor.white.withAlphaComponent(0.55)
+            default: return text.withAlphaComponent(0.58)
+            }
+        }
+
+        var highlightedLabel: NSColor {
+            switch self {
+            case .obsidian: return NSColor.white.withAlphaComponent(0.92)
+            default: return highlightedText
             }
         }
     }
@@ -57,12 +137,22 @@ struct CandidateAppearance: Codable, Equatable {
     var typeface = Typeface.pingFang
     var pointSize = 16
     var animate = true
+    var skinID: String?
 
     var font: NSFont {
         NSFont(name: typeface.name, size: CGFloat(pointSize)) ?? .systemFont(ofSize: CGFloat(pointSize))
     }
     var labelFont: NSFont {
         .monospacedDigitSystemFont(ofSize: max(11, CGFloat(pointSize) - 4), weight: .medium)
+    }
+
+    init(palette: Palette = .system, typeface: Typeface = .pingFang,
+         pointSize: Int = 16, animate: Bool = true, skinID: String? = nil) {
+        self.palette = palette
+        self.typeface = typeface
+        self.pointSize = pointSize
+        self.animate = animate
+        self.skinID = skinID
     }
 }
 
