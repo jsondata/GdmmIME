@@ -30,55 +30,129 @@ private final class SettingsContent: NSStackView {
     }
 }
 
-private final class PreviewStrip: NSStackView {
-    var skinBackground: NSColor?
-    var skinBorder: NSColor?
-    var skinTopSpace: CGFloat = 0
-    var skinOverlays: [(image: NSImage, overlay: SkinManifest.Overlay)] = []
+/// Renders the live preview using an offscreen SquirrelView + NSTextView container
+/// identical to SquirrelPanel, then draws the snapshot cleanly inside PreferencesWindow
+/// without leaking CALayers or TextKit layout constraints into the settings window.
+private final class RealCandidatePreview: NSView {
+    private let container = NSView(frame: .zero)
+    private let squirrelView = SquirrelView(frame: .zero)
+    private var loadedConfig = false
+    private var snapshot: NSImage?
+    private(set) var renderedText = NSAttributedString()
 
-    override func draw(_ dirtyRect: NSRect) {
-        let bodyRect = NSRect(x: bounds.origin.x, y: bounds.origin.y,
-                              width: bounds.width, height: max(1, bounds.height - skinTopSpace))
-        if let skinBackground {
-            let path = NSBezierPath(roundedRect: bodyRect.insetBy(dx: 0.5, dy: 0.5), xRadius: 9, yRadius: 9)
-            skinBackground.setFill()
-            path.fill()
-            if let skinBorder {
-                skinBorder.setStroke()
-                path.stroke()
-            }
-        }
-        for (image, ov) in skinOverlays {
-            let drawW = ov.width * 0.88
-            let drawH = ov.height * 0.88
-            let x: CGFloat
-            switch ov.anchor {
-            case .topLeft: x = ov.offsetX
-            case .topRight: x = bodyRect.width - drawW - ov.offsetX
-            case .topCenter: x = (bodyRect.width - drawW) / 2 + ov.offsetX
-            case .bottomLeft: x = ov.offsetX
-            case .bottomRight: x = bodyRect.width - drawW - ov.offsetX
-            }
-            // Non-flipped coordinates: origin is bottom-left.
-            let y: CGFloat
-            switch ov.anchor {
-            case .topLeft, .topRight, .topCenter:
-                y = bodyRect.maxY - drawH - ov.offsetY * 0.88
-            case .bottomLeft, .bottomRight:
-                y = bodyRect.minY + ov.offsetY
-            }
-            image.draw(in: NSRect(x: x, y: y, width: drawW, height: drawH))
-        }
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        translatesAutoresizingMaskIntoConstraints = false
+        container.wantsLayer = true
+        container.layer?.masksToBounds = false
+        container.addSubview(squirrelView)
+        container.addSubview(squirrelView.textView)
+        heightAnchor.constraint(equalToConstant: 86).isActive = true
     }
-}
 
-private final class PreviewItem: NSStackView {
-    var highlight: NSColor?
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
 
     override func draw(_ dirtyRect: NSRect) {
-        guard let highlight else { return }
-        highlight.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+        guard let snapshot else { return }
+        snapshot.draw(in: NSRect(origin: .zero, size: snapshot.size),
+                      from: .zero, operation: .sourceOver, fraction: 1)
+    }
+
+    private func ensureThemeLoaded() {
+        guard !loadedConfig, let config = NSApp.squirrelAppDelegate.config else { return }
+        squirrelView.lightTheme = SquirrelTheme()
+        squirrelView.lightTheme.load(config: config, dark: false)
+        squirrelView.darkTheme = SquirrelTheme()
+        squirrelView.darkTheme.load(config: config, dark: true)
+        loadedConfig = true
+    }
+
+    func render(pageSize: Int, style: CandidateAppearance, customSkin: LoadedSkin?) {
+        ensureThemeLoaded()
+        squirrelView.activeSkin = customSkin
+        let topSpace = customSkin?.manifest.resolvedTopSpace ?? 0
+        squirrelView.skinTopSpace = topSpace
+        let candidateFont = style.font
+        let numberFont = style.labelFont
+        let palette = style.palette
+
+        if let custom = customSkin {
+            squirrelView.pagingTintColor = custom.manifest.textColor
+            for theme in [squirrelView.lightTheme, squirrelView.darkTheme] {
+                theme.highlightedBackColor = custom.manifest.highlightColor
+                theme.backgroundColor = custom.manifest.backgroundColor
+                theme.borderColor = custom.manifest.borderColor
+            }
+        } else {
+            squirrelView.pagingTintColor = palette.text
+            for theme in [squirrelView.lightTheme, squirrelView.darkTheme] {
+                theme.highlightedBackColor = palette.highlight
+                theme.backgroundColor = palette.background
+                theme.borderColor = palette.border
+            }
+        }
+
+        let theme = squirrelView.currentTheme
+        let words = Array(["猫", "毛", "冒", "帽", "茂", "矛", "贸", "卯", "茅"].prefix(pageSize))
+        let text = NSMutableAttributedString()
+        var candidateRanges = [NSRange]()
+        for (i, word) in words.enumerated() {
+            var attrs = i == 0 ? theme.highlightedAttrs : theme.attrs
+            var labelAttrs = i == 0 ? theme.labelHighlightedAttrs : theme.labelAttrs
+            attrs[.font] = candidateFont
+            attrs[.foregroundColor] = i == 0
+                ? (customSkin?.manifest.highlightedTextColor ?? palette.highlightedText)
+                : (customSkin?.manifest.textColor ?? palette.text)
+            labelAttrs[.font] = numberFont
+            labelAttrs[.foregroundColor] = i == 0
+                ? (customSkin?.manifest.highlightedLabelColor ?? palette.highlightedLabel)
+                : (customSkin?.manifest.labelColor ?? palette.label)
+
+            let line = NSMutableAttributedString()
+            line.append(NSAttributedString(string: "\(i + 1) ", attributes: labelAttrs))
+            line.append(NSAttributedString(string: word, attributes: attrs))
+
+            let lineSeparator = NSAttributedString(string: "  ", attributes: attrs)
+            if i > 0 { text.append(lineSeparator) }
+            squirrelView.separatorWidth = lineSeparator.boundingRect(with: .zero).width
+
+            let pStyle = (i == 0 ? theme.firstParagraphStyle : theme.paragraphStyle).mutableCopy() as! NSMutableParagraphStyle
+            pStyle.paragraphSpacingBefore -= theme.linespace
+            pStyle.lineSpacing = theme.linespace
+            line.addAttribute(.paragraphStyle, value: pStyle, range: NSRange(location: 0, length: line.length))
+
+            candidateRanges.append(NSRange(location: text.length, length: line.length))
+            text.append(line)
+        }
+
+        renderedText = text
+        squirrelView.textView.textContentStorage?.attributedString = text
+        squirrelView.textView.setLayoutOrientation(.horizontal)
+        squirrelView.textContainer.size = NSSize(width: 488 - theme.edgeInset.width * 2 - theme.pagingOffset, height: 120)
+        squirrelView.drawView(candidateRanges: candidateRanges, hilightedIndex: 0,
+                              preeditRange: .empty, highlightedPreeditRange: .empty,
+                              canPageUp: false, canPageDown: true)
+
+        let contentRect = squirrelView.contentRect
+        let panelWidth = min(488, ceil(contentRect.width + theme.edgeInset.width * 2 + theme.pagingOffset))
+        let bodyHeight = ceil(contentRect.height + theme.edgeInset.height * 2)
+        let totalHeight = bodyHeight + topSpace
+        let size = NSSize(width: panelWidth, height: totalHeight)
+        container.frame = NSRect(origin: .zero, size: size)
+        squirrelView.frame = NSRect(origin: .zero, size: size)
+        squirrelView.textView.frame = NSRect(x: 0, y: 0, width: panelWidth - theme.pagingOffset, height: bodyHeight)
+        squirrelView.textView.textContainerInset = theme.edgeInset
+        container.layoutSubtreeIfNeeded()
+        squirrelView.displayIfNeeded()
+
+        if let rep = container.bitmapImageRepForCachingDisplay(in: container.bounds) {
+            container.cacheDisplay(in: container.bounds, to: rep)
+            let image = NSImage(size: size)
+            image.addRepresentation(rep)
+            snapshot = image
+        }
+        needsDisplay = true
     }
 }
 
@@ -110,7 +184,7 @@ final class PreferencesWindow: NSWindowController {
     private let typeface = NSPopUpButton(frame: .zero, pullsDown: false)
     private let pointSize = NSSegmentedControl(labels: CandidateAppearance.sizes.map(String.init),
                                               trackingMode: .selectOne, target: nil, action: nil)
-    private let previews = [PreviewStrip(), PreviewStrip()]
+    private let previews = [RealCandidatePreview(), RealCandidatePreview()]
     private let tabs = NSSegmentedControl(labels: ["输入", "外观", "隐私与词库"],
                                          trackingMode: .selectOne, target: nil, action: nil)
     private let body = NSView()
@@ -231,10 +305,6 @@ final class PreferencesWindow: NSWindowController {
         for index in 0..<palette.segmentCount { palette.setWidth(paletteWidth, forSegment: index) }
         for preview in previews {
             preview.identifier = NSUserInterfaceItemIdentifier("candidatePreview")
-            preview.spacing = 2
-            preview.alignment = .centerY
-            preview.edgeInsets = NSEdgeInsets(top: 3, left: 6, bottom: 3, right: 6)
-            preview.heightAnchor.constraint(greaterThanOrEqualToConstant: 46).isActive = true
         }
         let skinSection = NSStackView(views: [label("皮肤", weight: .medium), palette])
         skinSection.orientation = .vertical
@@ -250,7 +320,7 @@ final class PreferencesWindow: NSWindowController {
                 group([
                     setting("输入方案", inputScheme),
                     setting("每行候选词", pageSizes),
-                    row([previews[0], NSView()]),
+                    previews[0],
                     setting("展开行数", expandedRows)
                 ]),
                 group([
@@ -260,7 +330,7 @@ final class PreferencesWindow: NSWindowController {
                 ])
             ]),
             page([
-                group([row([previews[1], NSView()])]),
+                group([previews[1]]),
                 group([
                     row([label("皮肤包", weight: .medium), NSView(), skinPicker]),
                     skinActions,
@@ -299,6 +369,10 @@ final class PreferencesWindow: NSWindowController {
             section.widthAnchor.constraint(equalToConstant: 520).isActive = true
         }
         return content
+    }
+
+    func previewAttributedText() -> NSAttributedString {
+        previews[0].renderedText
     }
 
     @objc private func switchPage() {
@@ -411,38 +485,9 @@ final class PreferencesWindow: NSWindowController {
         for preview in previews { renderPreview(preview, style: style) }
     }
 
-    private func renderPreview(_ preview: PreviewStrip, style: CandidateAppearance) {
-        preview.arrangedSubviews.forEach { $0.removeFromSuperview() }
+    private func renderPreview(_ preview: RealCandidatePreview, style: CandidateAppearance) {
         let customSkin = style.skinID.flatMap { id in skins.first { $0.id == id } }
-        let palette = style.palette
-        let bg = customSkin?.manifest.backgroundColor ?? palette.background
-        let border = customSkin?.manifest.borderColor ?? palette.border
-        let hl = customSkin?.manifest.highlightColor ?? palette.highlight
-        let textColor = customSkin?.manifest.textColor ?? palette.text
-        let hlTextColor = customSkin?.manifest.highlightedTextColor ?? palette.highlightedText
-        let labelColor = customSkin?.manifest.labelColor ?? palette.label
-        let hlLabelColor = customSkin?.manifest.highlightedLabelColor ?? palette.highlightedLabel
-        let topSpace = customSkin?.manifest.resolvedTopSpace ?? 0
-        preview.skinBackground = bg
-        preview.skinBorder = border
-        preview.skinTopSpace = topSpace
-        preview.skinOverlays = customSkin?.overlays ?? []
-        preview.edgeInsets = NSEdgeInsets(top: 3 + topSpace, left: 6, bottom: 3, right: 6)
-        preview.needsDisplay = true
-        let words = ["猫", "毛", "冒", "帽", "茂", "矛", "贸", "卯", "茅"]
-        for (index, word) in words.prefix(settings.pageSize).enumerated() {
-            let first = index == 0
-            let number = label(String(index + 1), color: first ? hlLabelColor : labelColor)
-            number.font = style.labelFont
-            let text = label(word, color: first ? hlTextColor : textColor)
-            text.font = style.font
-            let item = PreviewItem(views: [number, text])
-            item.alignment = .centerY
-            item.spacing = 3
-            item.edgeInsets = NSEdgeInsets(top: 4, left: 6, bottom: 4, right: 6)
-            if first { item.highlight = hl }
-            preview.addArrangedSubview(item)
-        }
+        preview.render(pageSize: settings.pageSize, style: style, customSkin: customSkin)
     }
 
     @objc private func changeSkin() {

@@ -161,11 +161,12 @@ final class SquirrelInputController: IMKInputController {
       let navigatingPredictions: Bool
       if let list = predictions, modifiers.intersection([.shift, .command, .option, .control]).isEmpty {
         switch Int(event.keyCode) {
-        case kVK_UpArrow, kVK_DownArrow, kVK_LeftArrow, kVK_RightArrow, kVK_Space:
+        case kVK_UpArrow, kVK_DownArrow, kVK_LeftArrow, kVK_RightArrow, kVK_Space,
+             kVK_ANSI_LeftBracket, kVK_ANSI_RightBracket:
           navigatingPredictions = true
-        case kVK_PageUp, kVK_ANSI_Minus, kVK_ANSI_LeftBracket:
+        case kVK_PageUp, kVK_ANSI_Minus:
           navigatingPredictions = list.page > 0
-        case kVK_PageDown, kVK_ANSI_Equal, kVK_ANSI_RightBracket:
+        case kVK_PageDown, kVK_ANSI_Equal:
           navigatingPredictions = !list.last
         default:
           if let text = event.characters, let number = Int(text),
@@ -217,7 +218,7 @@ final class SquirrelInputController: IMKInputController {
     case .leftMouseDown:
       commitComposition(sender)
     case .keyDown:
-      if event.keyCode == kVK_UpArrow || event.keyCode == kVK_DownArrow {
+      if [kVK_UpArrow, kVK_DownArrow, kVK_ANSI_LeftBracket, kVK_ANSI_RightBracket].contains(Int(event.keyCode)) {
         // Arrow events can also carry .function and .numericPad on macOS.
         // Only page a visible candidate list, never a transient 中/英 badge.
         guard modifiers.intersection([.shift, .command, .option, .control]).isEmpty,
@@ -227,7 +228,7 @@ final class SquirrelInputController: IMKInputController {
           dismissPredictions()
           return false
         }
-        navigateCandidates(up: event.keyCode == kVK_UpArrow)
+        navigateCandidates(up: event.keyCode == kVK_UpArrow || event.keyCode == kVK_ANSI_LeftBracket)
         return true
       }
       if predictions != nil, handlePredictionKey(event) { return true }
@@ -373,8 +374,8 @@ final class SquirrelInputController: IMKInputController {
     guard modifiers.isEmpty else { return false }
     if var custom = shortcut {
       switch Int(event.keyCode) {
-      case kVK_PageUp, kVK_ANSI_Minus, kVK_ANSI_LeftBracket: _ = page(up: true); return true
-      case kVK_PageDown, kVK_ANSI_Equal, kVK_ANSI_RightBracket: _ = page(up: false); return true
+      case kVK_PageUp, kVK_ANSI_Minus: _ = page(up: true); return true
+      case kVK_PageDown, kVK_ANSI_Equal: _ = page(up: false); return true
       case kVK_LeftArrow, kVK_RightArrow:
         custom.offset = min(activeRowRange.count - 1, max(0, custom.offset + (event.keyCode == kVK_LeftArrow ? -1 : 1)))
         shortcut = custom
@@ -696,9 +697,9 @@ private extension SquirrelInputController {
         guard count > 0 else { break }
         let offset = min(count - 1, max(0, list.offset))
         if selectCandidate(activeRowRange.lowerBound + offset) { return true }
-      case kVK_PageUp, kVK_ANSI_Minus, kVK_ANSI_LeftBracket:
+      case kVK_PageUp, kVK_ANSI_Minus:
         if page(up: true) { return true }
-      case kVK_PageDown, kVK_ANSI_Equal, kVK_ANSI_RightBracket:
+      case kVK_PageDown, kVK_ANSI_Equal:
         if page(up: false) { return true }
       default:
         if let text = event.characters, let number = Int(text),

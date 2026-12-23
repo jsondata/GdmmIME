@@ -161,8 +161,8 @@ private func testPreferences() {
         segment.selectedSegment = size - 3
         send(segment)
         content.layoutSubtreeIfNeeded()
-        let strip = views(content).first { $0.identifier?.rawValue == "candidatePreview" }!
-        let preview = views(strip).compactMap { ($0 as? NSTextField)?.stringValue }.compactMap(Int.init)
+        let preview = testDelegate.preferences.previewAttributedText().string
+            .split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
         precondition(preview == Array(1...size) && testDelegate.settings.pageSize == size,
                      "Expected \(size) preview entries, got \(preview), settings \(testDelegate.settings.pageSize)")
     }
@@ -188,8 +188,10 @@ private func testPreferences() {
     toggle("淡入动画", to: .off)
     let expected = CandidateAppearance(palette: .jade, typeface: .song, pointSize: 22, animate: false)
     precondition(CatSettings.load(from: file).appearance == expected)
-    let sample = views(content).compactMap { $0 as? NSTextField }.first { $0.stringValue == "猫" }
-    precondition(sample?.font == expected.font)
+    let previewText = testDelegate.preferences.previewAttributedText()
+    let catRange = (previewText.string as NSString).range(of: "猫")
+    precondition(catRange.location != NSNotFound &&
+                 previewText.attribute(.font, at: catRange.location, effectiveRange: nil) as? NSFont == expected.font)
     let panel = testDelegate.panel!
     panel.numberedCandidates = 0..<1
     panel.update(preedit: "", selRange: .empty, caretPos: 0, candidates: ["猫[comment]"], comments: ["联想"],
