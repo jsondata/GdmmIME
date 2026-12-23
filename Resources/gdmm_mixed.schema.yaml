@@ -1,0 +1,14 @@
+__include: gdmm.schema.yaml:/
+schema:
+  schema_id: gdmm_mixed
+  name: 猫猫拼五混输
+  dependencies: [melt_eng, gdmm_wubi]
+
+engine:
+  translators: [punct_translator, table_translator@wubi, script_translator, table_translator@melt_eng, table_translator@cn_en]
+
+wubi:
+  __include: gdmm_wubi.schema.yaml:/translator
+  enable_sentence: false
+  encode_commit_history: false
+  initial_quality: 2.5

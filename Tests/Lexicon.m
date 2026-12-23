@@ -4,9 +4,9 @@
 int RunInputMethod(const char *directory) { (void)directory; return 1; }
 
 extern void ExerciseLexicon(void);
-int TeachWord(const char *input, const char *word, int times) {
+static int teachInSchema(const char *schema, const char *input, const char *word, int times) {
     RimeSessionId session = createSession();
-    if (!session) return -1;
+    if (!session || !rime->select_schema(session, schema)) return -1;
     int index = -1;
     for (int i = 0; i < MAX(times, 1); i++) {
         if (!rime->simulate_key_sequence(session, input)) return -1;
@@ -21,6 +21,14 @@ int TeachWord(const char *input, const char *word, int times) {
     }
     rime->destroy_session(session);
     return index;
+}
+
+int TeachWord(const char *input, const char *word, int times) {
+    return teachInSchema("gdmm", input, word, times);
+}
+
+int TeachWubi(const char *input, const char *word, int times) {
+    return teachInSchema("gdmm_wubi", input, word, times);
 }
 
 int main(int argc, const char **argv) {

@@ -2,10 +2,18 @@ import AppKit
 
 extension CatSettings {
     var canLearn: Bool { learningEnabled && !privateMode }
-    var schema: String { (correction ? "gdmm" : "gdmm_exact") + (canLearn ? "" : "_quiet") }
+    var schema: String {
+        let name: String
+        switch inputScheme {
+        case .pinyin: name = correction ? "gdmm" : "gdmm_exact"
+        case .wubi: name = "gdmm_wubi"
+        case .mixed: name = correction ? "gdmm_mixed" : "gdmm_mixed_exact"
+        }
+        return name + (canLearn ? "" : "_quiet")
+    }
 
     // Keep this config alive until select_schema has read the requested page size.
-    // The quiet schemas cannot access either personal dictionary.
+    // The quiet schemas cannot access the scheme's personal dictionaries.
     func newSession() -> RimeSessionId {
         let api = rime_get_api_stdbool().pointee
         var config = RimeConfig()
@@ -14,7 +22,13 @@ extension CatSettings {
         guard let id = api.config_get_cstring(&config, "schema/schema_id"), String(cString: id) == schema,
               api.config_set_int(&config, "menu/page_size", Int32(pageSize)) else { return 0 }
         if !canLearn {
-            for name in ["translator", "melt_eng"] {
+            let learners: [String]
+            switch inputScheme {
+            case .pinyin: learners = ["translator", "melt_eng"]
+            case .wubi: learners = ["translator"]
+            case .mixed: learners = ["translator", "melt_eng", "wubi"]
+            }
+            for name in learners {
                 var enabled = true
                 guard api.config_get_bool(&config, name + "/enable_user_dict", &enabled), !enabled else { return 0 }
             }

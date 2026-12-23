@@ -1,0 +1,9 @@
+__include: gdmm_mixed.schema.yaml:/
+schema:
+  schema_id: gdmm_mixed_exact
+  name: 猫猫拼五混输（关闭纠错）
+translator:
+  prism: cat_exact
+speller:
+  algebra:
+    __include: gdmm.schema.yaml:/base_spelling

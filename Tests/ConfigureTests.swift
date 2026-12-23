@@ -65,6 +65,14 @@ private func testPreferences() {
     let window = testDelegate.preferences.window!
     let content = window.contentView!
     let children = views(content)
+    let schemes = children.compactMap { $0 as? NSPopUpButton }.first { $0.accessibilityLabel() == "输入方案" }!
+    for (index, scheme) in InputScheme.allCases.enumerated() {
+        schemes.selectItem(at: index)
+        send(schemes)
+        precondition(testDelegate.settings.inputScheme == scheme && CatSettings.load(from: file).inputScheme == scheme)
+    }
+    schemes.selectItem(at: 0)
+    send(schemes)
     let segments = children.compactMap { $0 as? NSSegmentedControl }
     let segment = segments.first { $0.accessibilityLabel() == "每行候选词数量" }!
     let expandedRows = segments.first { $0.accessibilityLabel() == "展开行数" }!
@@ -105,7 +113,7 @@ private func testPreferences() {
     let appearance = views(content).compactMap { $0 as? NSSegmentedControl }
     let palette = appearance.first { $0.accessibilityLabel() == "配色" }!
     let size = appearance.first { $0.accessibilityLabel() == "字号" }!
-    let font = views(content).compactMap { $0 as? NSPopUpButton }.first!
+    let font = views(content).compactMap { $0 as? NSPopUpButton }.first { $0.accessibilityLabel() == "候选字体" }!
     palette.selectedSegment = 1
     send(palette)
     size.selectedSegment = 4

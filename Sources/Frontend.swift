@@ -56,6 +56,10 @@ final class CatDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let boundary = settings.privateMode != value.privateMode || settings.learningEnabled != value.learningEnabled
+        if settings.inputScheme != value.inputScheme {
+            for controller in controllers.allObjects { controller.finishInputScheme() }
+            contextModel.resetPending()
+        }
         settings = value
         if !value.contextual || !value.learnPredictions || !value.predictions {
             for controller in controllers.allObjects { controller.clearContext() }

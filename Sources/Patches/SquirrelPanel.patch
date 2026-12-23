@@ -216,6 +216,22 @@
      let fontScale = font.pointSize / 12
      let textWidthRatio = min(1, 1 / (vertical ? 4 : 3) + fontScale / 12)
      let maxWidth = if vertical {
+@@ -398,7 +445,7 @@
+       panelRect.size = NSSize(width: min(0.95 * screenRect.width, contentRect.width + theme.edgeInset.width * 2),
+                               height: min(0.95 * screenRect.height, contentRect.height + theme.edgeInset.height * 2))
+       panelRect.size.width += theme.pagingOffset
+-      panelRect.origin = NSPoint(x: position.minX - theme.pagingOffset, y: position.minY - SquirrelTheme.offsetHeight - panelRect.height)
++      panelRect.origin = NSPoint(x: position.minX, y: position.minY - SquirrelTheme.offsetHeight - panelRect.height)
+     }
+     if panelRect.maxX > screenRect.maxX {
+       panelRect.origin.x = screenRect.maxX - panelRect.width
+@@ -435,5 +482,5 @@
+     view.frame = contentView!.bounds
+     view.textView.frame = contentView!.bounds
+     view.textView.frame.size.width -= theme.pagingOffset
+-    view.textView.frame.origin.x += theme.pagingOffset
++    if vertical { view.textView.frame.origin.x += theme.pagingOffset }
+     view.textView.textContainerInset = theme.edgeInset
 @@ -448,8 +495,20 @@
      }
      alphaValue = theme.alpha

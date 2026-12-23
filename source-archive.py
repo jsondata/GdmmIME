@@ -37,7 +37,10 @@ with tempfile.TemporaryDirectory(dir=dest) as temp:
     with zipfile.ZipFile(archive) as bundle:
         if bundle.testzip() is not None:
             raise IOError("corrupt source zip")
-        for key in ("Sources/Patches/SquirrelPanel.patch", "Sources/ContextModel.swift", "Resources/gdmm_exact.schema.yaml",
+        for key in ("Sources/Patches/SquirrelPanel.patch", "Sources/Patches/SquirrelView.patch",
+                    "Sources/CandidateGlyphCoverage.swift", "Sources/ContextModel.swift",
+                    "Resources/gdmm_exact.schema.yaml", "Resources/gdmm_wubi.schema.yaml",
+                    "Resources/gdmm_mixed.schema.yaml", "Resources/gdmm_mixed_exact.schema.yaml",
                     "Packaging/Scripts/preinstall", "Packaging/Scripts/postinstall", "Licenses/Squirrel-LICENSE.txt"):
             bundle.getinfo("GdmmIME/" + key)
     archive.replace(dest / filename)

@@ -66,6 +66,20 @@ struct CandidateAppearance: Codable, Equatable {
     }
 }
 
+enum InputScheme: String, Codable, CaseIterable {
+    case pinyin
+    case wubi
+    case mixed
+
+    var title: String {
+        switch self {
+        case .pinyin: return "猫猫拼音"
+        case .wubi: return "猫猫五笔"
+        case .mixed: return "猫猫拼五混输"
+        }
+    }
+}
+
 struct CatSettings: Codable, Equatable {
     static let expandedRowRange = 2...8
     static let defaultExpandedRows = 5
@@ -79,12 +93,13 @@ struct CatSettings: Codable, Equatable {
     var contextual: Bool
     var correction: Bool
     var appearance: CandidateAppearance
+    var inputScheme: InputScheme
 
     init(pageSize: Int = 5, predictions: Bool = true, learnPredictions: Bool = true,
          expandedRows: Int = CatSettings.defaultExpandedRows,
          privateMode: Bool = false, learningEnabled: Bool = true,
          contextual: Bool = true, correction: Bool = true,
-         appearance: CandidateAppearance = CandidateAppearance()) {
+         appearance: CandidateAppearance = CandidateAppearance(), inputScheme: InputScheme = .pinyin) {
         self.pageSize = pageSize
         self.predictions = predictions
         self.learnPredictions = learnPredictions
@@ -94,6 +109,7 @@ struct CatSettings: Codable, Equatable {
         self.contextual = contextual
         self.correction = correction
         self.appearance = appearance
+        self.inputScheme = inputScheme
         if !CandidateAppearance.sizes.contains(appearance.pointSize) {
             self.appearance.pointSize = CandidateAppearance().pointSize
         }
@@ -102,6 +118,7 @@ struct CatSettings: Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case pageSize, predictions, learnPredictions, expandedRows
         case privateMode, learningEnabled, contextual, correction, appearance
+        case inputScheme
     }
 
     init(from decoder: Decoder) throws {
@@ -115,7 +132,8 @@ struct CatSettings: Codable, Equatable {
                   learningEnabled: try values.decodeIfPresent(Bool.self, forKey: .learningEnabled) ?? defaults.learningEnabled,
                   contextual: try values.decodeIfPresent(Bool.self, forKey: .contextual) ?? defaults.contextual,
                   correction: try values.decodeIfPresent(Bool.self, forKey: .correction) ?? defaults.correction,
-                  appearance: (try? values.decode(CandidateAppearance.self, forKey: .appearance)) ?? defaults.appearance)
+                  appearance: (try? values.decode(CandidateAppearance.self, forKey: .appearance)) ?? defaults.appearance,
+                  inputScheme: (try? values.decode(InputScheme.self, forKey: .inputScheme)) ?? defaults.inputScheme)
     }
 
     static func load(from url: URL) -> CatSettings {

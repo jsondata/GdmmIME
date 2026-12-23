@@ -50,6 +50,13 @@ final class SquirrelInputController: IMKInputController {
     if !preedit.isEmpty && session != 0 { rimeUpdate() }
   }
 
+  func finishInputScheme() {
+    if !preedit.isEmpty { commitComposition(client) }
+    hidePalettes()
+    clearContext()
+    destroySession()
+  }
+
   func privacyChanged() {
     // Recompose from the raw spelling with the new engine. Never let a
     // pre-existing session learn after a change to the privacy controls.
@@ -88,6 +95,9 @@ final class SquirrelInputController: IMKInputController {
   private var highlightedIndex = 0
   private var selectionSpelling: String?
   private var hasPromotedCandidate = false
+  private var filteredActiveRow = false
+  private var noRenderableCandidates = false
+  private var glyphCoverage = CandidateGlyphCoverage()
 
   private struct Promotion {
     let first: (word: String, comment: String)
@@ -214,7 +224,7 @@ final class SquirrelInputController: IMKInputController {
         if rimeKeycode != 0 {
           let rimeModifiers = SquirrelKeycode.osxModifiersToRime(modifiers: modifiers)
           handled = processKey(rimeKeycode, modifiers: rimeModifiers)
-          rimeUpdate()
+          rimeUpdate(preferEarlier: [kVK_LeftArrow, kVK_PageUp, kVK_ANSI_Minus].contains(Int(keyCode)))
         }
       }
 
@@ -290,6 +300,16 @@ final class SquirrelInputController: IMKInputController {
   ]
 
   private func handlePinyinSelection(_ event: NSEvent) -> Bool {
+    if noRenderableCandidates && !preedit.isEmpty &&
+        event.modifierFlags.intersection([.shift, .command, .option, .control]).isEmpty {
+      if event.keyCode == kVK_Space {
+        commitComposition(client)
+        return true
+      }
+      if let key = event.characters, let number = Int(key), (1...sessionPageSize).contains(number) {
+        return true
+      }
+    }
     guard predictions == nil, !preedit.isEmpty,
           let panel = NSApp.squirrelAppDelegate.panel, panel.inputController === self,
           panel.isVisible, displayedIndices.indices.contains(highlightedIndex) else { return false }
@@ -300,8 +320,10 @@ final class SquirrelInputController: IMKInputController {
       guard rimeAPI.delete_candidate(session, displayedIndices[highlightedIndex]) else { return false }
       let delegate = NSApp.squirrelAppDelegate
       let word = displayedWords[highlightedIndex]
-      delegate.candidateChoices.forget(spelling: selectionSpelling, word: word)
-      delegate.contextModel.forget(after: context.previous, spelling: selectionSpelling, word: word)
+      if inputSettings.inputScheme == .pinyin {
+        delegate.candidateChoices.forget(spelling: selectionSpelling, word: word)
+        delegate.contextModel.forget(after: context.previous, spelling: selectionSpelling, word: word)
+      }
       rimeUpdate()
       return true
     }
@@ -333,7 +355,9 @@ final class SquirrelInputController: IMKInputController {
     }
     guard !event.isARepeat, let number = Int(event.characters ?? ""), (1...9).contains(number) else { return false }
     let index = activeRowRange.lowerBound + number - 1
-    return activeRowRange.contains(index) && selectCandidate(index)
+    if activeRowRange.contains(index) { return selectCandidate(index) }
+    // Let the visible numbering decide. Rime's original slots still include hidden words.
+    return filteredActiveRow && number <= sessionPageSize
   }
 
   private func navigateCandidates(up: Bool) {
@@ -374,7 +398,7 @@ final class SquirrelInputController: IMKInputController {
     }
     let handled = rimeAPI.change_page(session, up)
     if handled {
-      rimeUpdate()
+      rimeUpdate(preferEarlier: up)
     }
     return handled
   }
@@ -473,6 +497,21 @@ final class SquirrelInputController: IMKInputController {
 
   override func menu() -> NSMenu! {
     let menu = NSMenu()
+    let selected = NSApp.squirrelAppDelegate.settings.inputScheme
+    for scheme in InputScheme.allCases {
+      // Keep scheme actions at the root of the InputMethodKit command menu.
+      let action: Selector
+      switch scheme {
+      case .pinyin: action = #selector(selectPinyin(_:))
+      case .wubi: action = #selector(selectWubi(_:))
+      case .mixed: action = #selector(selectMixed(_:))
+      }
+      let item = NSMenuItem(title: scheme.title, action: action, keyEquivalent: "")
+      item.target = self
+      item.state = selected == scheme ? .on : .off
+      menu.addItem(item)
+    }
+    menu.addItem(.separator())
     let toggle = NSMenuItem(title: Self.english ? "切换到中文" : "切换到英文",
                             action: #selector(toggleASCII), keyEquivalent: "")
     toggle.target = self
@@ -485,6 +524,19 @@ final class SquirrelInputController: IMKInputController {
     settings.target = self
     menu.addItem(settings)
     return menu
+  }
+
+  @objc private func selectPinyin(_ command: Any?) { selectInputScheme(.pinyin) }
+
+  @objc private func selectWubi(_ command: Any?) { selectInputScheme(.wubi) }
+
+  @objc private func selectMixed(_ command: Any?) { selectInputScheme(.mixed) }
+
+  private func selectInputScheme(_ scheme: InputScheme) {
+    let delegate = NSApp.squirrelAppDelegate
+    var settings = delegate.settings
+    settings.inputScheme = scheme
+    delegate.updateSettings(settings)
   }
 
   @objc private func togglePrivacy() {
@@ -537,6 +589,8 @@ private extension SquirrelInputController {
     highlightedIndex = 0
     selectionSpelling = nil
     hasPromotedCandidate = false
+    filteredActiveRow = false
+    noRenderableCandidates = false
     shortcut = nil
     mixed = MixedInput()
   }
@@ -552,7 +606,10 @@ private extension SquirrelInputController {
         ? delegate.contextModel.suggestions(after: self.context.previous) : []
     let builtin = delegate.suggestions.suggestions(after: context, limit: limit,
                                                    personalized: !inputSettings.privateMode)
-    let words = Array((personal + builtin).filter { seen.insert($0).inserted }.prefix(limit))
+    let font = inputSettings.appearance.font
+    let words = Array((personal + builtin).filter {
+      seen.insert($0).inserted && glyphCoverage.supports($0, font: font)
+    }.prefix(limit))
     guard !words.isEmpty else { return }
     displayPredictions(PredictionPage(context: context, words: words, size: size))
   }
@@ -621,13 +678,44 @@ private extension SquirrelInputController {
     return committed
   }
 
-  func rimeUpdate(learning: (spelling: String, word: String)? = nil) {
+  private func candidateContext(font: NSFont, preferEarlier: Bool) -> RimeContext_stdbool? {
+    var ctx = RimeContext_stdbool.rimeStructInit()
+    guard rimeAPI.get_context(session, &ctx) else { return nil }
+
+    func hasRenderableWord() -> Bool {
+      (0..<Int(ctx.menu.num_candidates)).contains { index in
+        guard let text = ctx.menu.candidates[index].text else { return false }
+        return glyphCoverage.supports(String(cString: text), font: font)
+      }
+    }
+
+    if ctx.menu.num_candidates == 0 || hasRenderableWord() { return ctx }
+    let original = Int(ctx.menu.page_no) * Int(ctx.menu.page_size) + Int(ctx.menu.highlighted_candidate_index)
+    // Skip pages made entirely of missing glyphs. Bound the work for long lists.
+    for backward in [preferEarlier, !preferEarlier] {
+      for _ in 0..<12 {
+        guard rimeAPI.change_page(session, backward) else { break }
+        _ = rimeAPI.free_context(&ctx)
+        ctx = RimeContext_stdbool.rimeStructInit()
+        guard rimeAPI.get_context(session, &ctx) else { return nil }
+        if hasRenderableWord() { return ctx }
+      }
+      if rimeAPI.highlight_candidate(session, original) {
+        _ = rimeAPI.free_context(&ctx)
+        ctx = RimeContext_stdbool.rimeStructInit()
+        guard rimeAPI.get_context(session, &ctx) else { return nil }
+      }
+    }
+    return ctx
+  }
+
+  func rimeUpdate(learning: (spelling: String, word: String)? = nil, preferEarlier: Bool = false) {
     let delegate = NSApp.squirrelAppDelegate
     let settings = inputSettings
     let previous = context.previous
     let spelling = selectionSpelling
     let committed = rimeConsumeCommittedText()
-    if settings.canLearn {
+    if settings.canLearn && settings.inputScheme == .pinyin {
       if let learning, committed == learning.word {
         delegate.candidateChoices.record(spelling: learning.spelling, word: learning.word)
       }
@@ -637,8 +725,9 @@ private extension SquirrelInputController {
       }
     }
 
-    var ctx = RimeContext_stdbool.rimeStructInit()
-    if rimeAPI.get_context(session, &ctx) {
+    noRenderableCandidates = false
+    let font = settings.appearance.font
+    if var ctx = candidateContext(font: font, preferEarlier: preferEarlier) {
       // update preedit text
       let preedit = ctx.composition.preedit.map({ String(cString: $0) }) ?? ""
 
@@ -684,27 +773,30 @@ private extension SquirrelInputController {
 
       selectionSpelling = nil
       var preserved: String?
+      let firstRenderable = candidates.first { glyphCoverage.supports($0, font: font) }
       if ctx.composition.sel_start == 0, let raw = rimeAPI.get_input(session) {
         let spelling = String(cString: raw)
         if rimeAPI.get_caret_pos(session) == spelling.utf8.count {
           if RecentCandidateChoices.accepts(spelling) {
             selectionSpelling = spelling
-            mixed.observe(spelling: spelling, first: candidates.first)
-          } else if page == 0 {
-            preserved = mixed.suggestion(raw: spelling, engine: candidates[0])
+            if settings.inputScheme != .wubi { mixed.observe(spelling: spelling, first: firstRenderable) }
+          } else if page == 0, settings.inputScheme != .wubi, let firstRenderable {
+            preserved = mixed.suggestion(raw: spelling, engine: firstRenderable)
           }
         }
       } else {
         mixed = MixedInput()
       }
       shortcut = nil
-      if let spelling = selectionSpelling, !settings.privateMode, let text = delegate.contextModel.data.shortcuts[spelling] {
+      if let spelling = selectionSpelling, !settings.privateMode, let text = delegate.contextModel.data.shortcuts[spelling],
+         glyphCoverage.supports(text, font: font) {
         shortcut = Supplement(text: text, label: "短语")
-      } else if let preserved {
+      } else if let preserved, glyphCoverage.supports(preserved, font: font) {
         shortcut = Supplement(text: preserved, label: "混输")
       }
       if let shortcut { displayShortcut(shortcut); return }
       let promotion = selectionSpelling.flatMap { spelling -> String? in
+        guard settings.inputScheme == .pinyin else { return nil }
         if settings.contextual {
           if !settings.privateMode,
              let word = delegate.contextModel.suggestions(after: context.previous, spelling: spelling).first {
@@ -715,12 +807,13 @@ private extension SquirrelInputController {
           }
         }
         return settings.privateMode ? nil : delegate.candidateChoices.preferredID(for: spelling)
-      }.flatMap { findPromotion(candidateID: $0) }
+      }.flatMap { findPromotion(candidateID: $0, font: font) }
 
       let pageSize = Int(ctx.menu.page_size)
       showCandidateRows(candidates: candidates, comments: comments, labels: labels,
                         highlighted: Int(ctx.menu.highlighted_candidate_index),
-                        page: page, lastPage: lastPage, pageSize: pageSize, promotion: promotion) { start in
+                        page: page, lastPage: lastPage, pageSize: pageSize,
+                        promotion: promotion, preferEarlier: preferEarlier) { start in
         self.engineCandidates(start: start, count: pageSize)
       }
     } else {
@@ -739,12 +832,15 @@ private extension SquirrelInputController {
     let active = row(size * item.page)
     guard !active.isEmpty else { return }
     let last = engineCandidates(start: size * (item.page + 1) - 1, count: 1).isEmpty
+    let font = inputSettings.appearance.font
+    let renderable = active.indices.filter { glyphCoverage.supports(active[$0].word, font: font) }
+    let highlighted = renderable.isEmpty ? 0 : renderable[min(renderable.count - 1, item.offset)]
     showCandidateRows(candidates: active.map { $0.word }, comments: active.map { $0.comment },
-                      labels: [], highlighted: min(active.count - 1, item.offset), page: item.page,
+                      labels: [], highlighted: highlighted, page: item.page,
                       lastPage: last, pageSize: size, loadRow: row)
   }
 
-  private func findPromotion(candidateID: String) -> Promotion? {
+  private func findPromotion(candidateID: String, font: NSFont) -> Promotion? {
     var iterator = RimeCandidateListIterator()
     guard rimeAPI.candidate_list_begin(session, &iterator) else { return nil }
     defer { rimeAPI.candidate_list_end(&iterator) }
@@ -754,7 +850,7 @@ private extension SquirrelInputController {
       guard rimeAPI.candidate_list_next(&iterator), let text = iterator.candidate.text else { break }
       let word = String(cString: text)
       let item = (word, iterator.candidate.comment.map { String(cString: $0) } ?? "")
-      if RecentCandidateChoices.id(word) == candidateID {
+      if RecentCandidateChoices.id(word) == candidateID && glyphCoverage.supports(word, font: font) {
         return first.map { Promotion(first: $0, preferred: item, index: index) }
       }
       if first == nil { first = item }
@@ -810,7 +906,7 @@ private extension SquirrelInputController {
 
   private func showCandidateRows(candidates: [String], comments: [String], labels: [String], highlighted: Int,
                          page: Int, lastPage: Bool, pageSize: Int,
-                         promotion: Promotion? = nil,
+                         promotion: Promotion? = nil, preferEarlier: Bool = false,
                          loadRow: (Int) -> [(word: String, comment: String)]) {
     guard let client = client else { return }
     candidatePage = (page, lastPage)
@@ -843,31 +939,49 @@ private extension SquirrelInputController {
     var words: [String] = []
     var hints: [String] = []
     var rowStarts: Set<Int> = []
+    let font = inputSettings.appearance.font
+    var selected: Int?
+    var earlier: Int?
+    var later: Int?
     displayedIndices = []
     for row in rows {
       let offset = words.count
-      if offset > 0 { rowStarts.insert(offset) }
-      if row.number == page { activeRowRange = offset..<(offset + row.words.count) }
       let start = row.number * pageSize
       for index in row.words.indices {
         let engineIndex = start + index
+        let candidate: (index: Int, word: String, comment: String)
         if let promotion, engineIndex == 0 {
-          displayedIndices.append(promotion.index)
-          words.append(promotion.preferred.word)
-          hints.append(promotion.preferred.comment)
+          candidate = (promotion.index, promotion.preferred.word, promotion.preferred.comment)
         } else if let promotion, engineIndex == promotion.index {
-          displayedIndices.append(0)
-          words.append(promotion.first.word)
-          hints.append(promotion.first.comment)
+          candidate = (0, promotion.first.word, promotion.first.comment)
         } else {
-          displayedIndices.append(engineIndex - (shortcut == nil ? 0 : 1))
-          words.append(row.words[index])
-          hints.append(row.comments[index])
+          candidate = (engineIndex - (shortcut == nil ? 0 : 1), row.words[index], row.comments[index])
         }
+        guard glyphCoverage.supports(candidate.word, font: font) else { continue }
+        if row.number == page {
+          if index == highlighted { selected = words.count }
+          else if index < highlighted { earlier = words.count }
+          else if later == nil { later = words.count }
+        }
+        displayedIndices.append(candidate.index)
+        words.append(candidate.word)
+        hints.append(candidate.comment)
       }
+      if offset > 0 && offset < words.count { rowStarts.insert(offset) }
+      if row.number == page { activeRowRange = offset..<words.count }
+    }
+    guard let selection = selected ?? (preferEarlier ? earlier ?? later : later ?? earlier) else {
+      hidePalettes()
+      noRenderableCandidates = true
+      return
+    }
+    filteredActiveRow = activeRowRange.count < candidates.count
+    if selected == nil && promotion == nil && shortcut == nil && predictions == nil {
+      // Rime handles Space and punctuation, so its selection must also skip the hidden word.
+      _ = rimeAPI.highlight_candidate(session, displayedIndices[selection])
     }
     displayedWords = words
-    highlightedIndex = activeRowRange.lowerBound + highlighted
+    highlightedIndex = selection
     hasPromotedCandidate = promotion != nil
     if let panel = NSApp.squirrelAppDelegate.panel {
       if panel.inputController !== self { panel.inputController?.dismissPredictions() }

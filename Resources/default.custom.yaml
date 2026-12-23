@@ -2,6 +2,9 @@ patch:
   schema_list:
     - schema: gdmm
     - schema: gdmm_exact
+    - schema: gdmm_wubi
+    - schema: gdmm_mixed
+    - schema: gdmm_mixed_exact
   "switcher/hotkeys": []
   "switcher/fix_schema_list_order": true
   "menu/page_size": 5

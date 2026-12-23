@@ -1,0 +1,24 @@
+__include: gdmm.schema.yaml:/
+schema:
+  schema_id: gdmm_wubi
+  name: 猫猫五笔
+  dependencies: []
+
+engine:
+  translators: [punct_translator, table_translator]
+
+melt_eng:
+  enable_user_dict: false
+
+speller:
+  alphabet: abcdefghijklmnopqrstuvwxyz
+  algebra: []
+
+translator:
+  dictionary: wubi86
+  user_dict: gdmm_wubi
+  enable_user_dict: true
+  enable_completion: true
+  comment_format: ["xform/^~([a-z]+)$/$1/"]
+  enable_sentence: true
+  enable_encoder: true

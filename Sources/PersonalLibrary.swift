@@ -25,6 +25,10 @@ final class PersonalLibrary {
         try maintain { try RimeLexicon.entries(in: RimeLexicon.export()) }
     }
     func remove(_ item: RimeLexicon.Entry) throws {
+        if item.dictionary == RimeLexicon.wubiDictionary {
+            try maintain { try RimeLexicon.remove(item) }
+            return
+        }
         var value = snapshot
         // Do not leave the word pinned by a second learner after the user
         // removed it. Keep intentional shortcuts and other pronunciations.

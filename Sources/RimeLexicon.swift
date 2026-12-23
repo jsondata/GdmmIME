@@ -17,6 +17,11 @@ enum RimeLexicon {
         fileprivate let weight: Double
         fileprivate let tick: Int
         fileprivate var key: String { code + "\t" + word }
+        var displayCode: String {
+            let prefix = RimeLexicon.encodedPhrasePrefix
+            guard dictionary == RimeLexicon.wubiDictionary, code.hasPrefix(prefix) else { return code }
+            return String(code.dropFirst(prefix.count))
+        }
     }
 
     private struct Snapshot: Codable {
@@ -33,7 +38,11 @@ enum RimeLexicon {
         var errorDescription: String? { rawValue }
     }
 
-    private static let names = ["guangdian_cat", "guangdian_cat_english"]
+    static let wubiDictionary = "gdmm_wubi"
+    // librime's table encoder marks provisional Wubi phrases with a fixed key prefix.
+    private static let encodedPhrasePrefix = "\u{7f}enc\u{1f}"
+    private static let legacyNames = ["guangdian_cat", "guangdian_cat_english"]
+    private static let names = legacyNames + [wubiDictionary]
     private static let files = Foundation.FileManager.default
     private static let limit = 32 * 1024 * 1024
     #if LEXICON_TEST
@@ -91,16 +100,19 @@ enum RimeLexicon {
 
     private static func install(_ snapshots: [String: Snapshot]) throws {
         try maintain { _, scratch in
+            var changed = [String]()
             for name in names {
-                guard let snapshot = snapshots[name] else { throw Failure.invalid }
+                guard let snapshot = snapshots[name] else { continue }
                 try prepare(snapshot, named: name, in: scratch)
+                changed.append(name)
             }
-            return ((), names)
+            return ((), changed)
         }
     }
 
     private static func decode(_ data: [String: Data]) throws -> [String: Snapshot] {
-        guard Set(data.keys) == Set(names) else { throw Failure.invalid }
+        let keys = Set(data.keys)
+        guard keys == Set(names) || keys == Set(legacyNames) else { throw Failure.invalid }
         var result = [String: Snapshot]()
         for (name, bytes) in data {
             guard bytes.count <= limit else { throw Failure.invalid }
@@ -120,8 +132,9 @@ enum RimeLexicon {
             throw Failure.invalid
         }
         for row in snapshot.entries {
-            guard row.dictionary == name, safe(row.word), safe(row.code),
-                  !row.code.hasPrefix("#"), !row.code.hasSuffix(" "),
+            let displayCode = row.displayCode
+            guard row.dictionary == name, safe(row.word), safe(displayCode),
+                  !displayCode.hasPrefix("#"), !displayCode.hasSuffix(" "),
                   (-2_000_000_000...2_000_000_000).contains(row.count),
                   (0...10000).contains(row.weight), (0...snapshot.tick).contains(row.tick),
                   keys.insert(row.key).inserted else { throw Failure.invalid }

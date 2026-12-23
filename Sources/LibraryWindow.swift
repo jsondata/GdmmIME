@@ -23,13 +23,15 @@ final class LibraryWindow: NSWindowController, NSTableViewDataSource, NSTableVie
         var columns: [String] {
             switch self {
             case .shortcut(let key, let value): return [value, key, "快捷短语"]
-            case .learned(let entry): return [entry.word, entry.code, String(entry.count)]
+            case .learned(let entry):
+                let count = entry.dictionary == RimeLexicon.wubiDictionary ? "五笔 · \(entry.count)" : String(entry.count)
+                return [entry.word, entry.displayCode, count]
             case .pair(_, let pair): return [pair.word, "个人搭配", String(pair.count)]
             }
         }
     }
     private let library: PersonalLibrary
-    private let tabs = NSSegmentedControl(labels: ["快捷短语", "中英文词库", "联想用词"], trackingMode: .selectOne, target: nil, action: nil)
+    private let tabs = NSSegmentedControl(labels: ["快捷短语", "学习词库", "联想用词"], trackingMode: .selectOne, target: nil, action: nil)
     private let search = NSSearchField()
     private let list = NSTableView()
     private let status = NSTextField(labelWithString: "")
@@ -56,10 +58,10 @@ final class LibraryWindow: NSWindowController, NSTableViewDataSource, NSTableVie
         tabs.target = self
         tabs.action = #selector(loadItems)
         tabs.setAccessibilityLabel("词库分类")
-        search.placeholderString = "搜索词条或拼音"
+        search.placeholderString = "搜索词条或编码"
         search.delegate = self
         search.widthAnchor.constraint(equalToConstant: 192).isActive = true
-        for (id, title, width) in [("0", "词条", 224), ("1", "拼音或简码", 200), ("2", "次数或类型", 110)] {
+        for (id, title, width) in [("0", "词条", 224), ("1", "编码", 200), ("2", "次数或类型", 110)] {
             let column = NSTableColumn(identifier: .init(id))
             column.title = title
             column.width = CGFloat(width)
@@ -143,7 +145,7 @@ final class LibraryWindow: NSWindowController, NSTableViewDataSource, NSTableVie
     private func updateInfo() {
         let hints = [
             "用 1–32 个小写字母设置简码，输入后按空格上屏。选中已有短语即可修改。",
-            "显示 Rime 学到的中英文词条。删除只影响个人记录，系统基础词典保持不变。",
+            "显示 Rime 学到的拼音、五笔和英文词条。",
             "同一搭配重复使用后记住后一个词。前一个词以摘要保存，仅在本机参与匹配。"
         ]
         info.stringValue = hints[tabs.selectedSegment]
@@ -248,7 +250,7 @@ final class LibraryWindow: NSWindowController, NSTableViewDataSource, NSTableVie
         }
     }
     @objc private func eraseLearning() {
-        confirm("清除所有学习记录？", "删除中英文用户词库、快速选词和联想记录。保留快捷短语和偏好设置。此操作无法撤销。", "清除") { [library] in
+        confirm("清除所有学习记录？", "删除拼音、五笔和英文用户词库、快速选词和联想记录。保留快捷短语和偏好设置。此操作无法撤销。", "清除") { [library] in
             try library.clear()
         }
     }
@@ -275,7 +277,7 @@ final class LibraryWindow: NSWindowController, NSTableViewDataSource, NSTableVie
             guard let self, result == .OK, let url = panel.url else { return }
             do {
                 let data = try self.library.read(from: url)
-                self.confirm("用备份替换现有个人词库？", "将恢复中英文词频、快捷短语、选词偏好和联想记录。当前内容会被覆盖，建议先备份。", "恢复") { [library = self.library] in
+                self.confirm("用备份替换现有个人词库？", "将恢复备份中的用户词频、快捷短语、选词偏好和联想记录。当前内容会被覆盖，建议先备份。", "恢复") { [library = self.library] in
                     try library.restore(data)
                 }
             } catch { self.show(error.localizedDescription) }

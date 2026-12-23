@@ -44,6 +44,7 @@ final class PreferencesWindow: NSWindowController {
     private var settings: CatSettings
     private let onChange: (CatSettings) -> Void
     private let onClear: () -> Void
+    private let inputScheme = NSPopUpButton(frame: .zero, pullsDown: false)
     private let pageSizes = NSSegmentedControl(labels: (3...9).map(String.init),
                                                trackingMode: .selectOne, target: nil, action: nil)
     private let expandedRows = NSSegmentedControl(labels: CatSettings.expandedRowRange.map(String.init),
@@ -133,9 +134,11 @@ final class PreferencesWindow: NSWindowController {
         typeface.addItems(withTitles: CandidateAppearance.Typeface.allCases.map { $0.title })
         typeface.setAccessibilityLabel("候选字体")
         typeface.widthAnchor.constraint(equalToConstant: 164).isActive = true
+        inputScheme.addItems(withTitles: InputScheme.allCases.map(\.title))
+        inputScheme.setAccessibilityLabel("输入方案")
         palette.setAccessibilityLabel("配色")
         pointSize.setAccessibilityLabel("字号")
-        for control in [pageSizes, expandedRows, predictions, learning, privateMode, allLearning, contextual,
+        for control in [inputScheme, pageSizes, expandedRows, predictions, learning, privateMode, allLearning, contextual,
                         correction, animate, palette, typeface, pointSize] as [NSControl] {
             control.target = self
             control.action = #selector(changeSettings)
@@ -156,12 +159,13 @@ final class PreferencesWindow: NSWindowController {
         pages = [
             page([
                 group([
+                    setting("输入方案", inputScheme),
                     setting("每行候选词", pageSizes),
                     row([previews[0], NSView()]),
                     setting("展开行数", expandedRows)
                 ]),
                 group([
-                    option("上下文选词", control: contextual, detail: "根据刚输入的内容调整同音词顺序。"),
+                    option("上下文选词", control: contextual, detail: "在拼音方案中根据刚输入的内容调整同音词顺序。"),
                     option("拼音纠错", control: correction, detail: "拼音漏字母或顺序颠倒时，提供纠错候选。"),
                     option("连续联想", control: predictions, detail: "上屏后提示下一个词，按 Esc 收起。")
                 ])
@@ -288,6 +292,7 @@ final class PreferencesWindow: NSWindowController {
     }
 
     private func refresh() {
+        inputScheme.selectItem(at: InputScheme.allCases.firstIndex(of: settings.inputScheme) ?? 0)
         pageSizes.selectedSegment = settings.pageSize - 3
         expandedRows.selectedSegment = settings.expandedRows - CatSettings.expandedRowRange.lowerBound
         predictions.state = settings.predictions ? .on : .off
@@ -295,7 +300,9 @@ final class PreferencesWindow: NSWindowController {
         allLearning.isEnabled = !settings.privateMode
         allLearning.state = settings.learningEnabled && !settings.privateMode ? .on : .off
         contextual.state = settings.contextual ? .on : .off
+        contextual.isEnabled = settings.inputScheme == .pinyin
         correction.state = settings.correction ? .on : .off
+        correction.isEnabled = settings.inputScheme != .wubi
         learning.state = settings.learnPredictions ? .on : .off
         learning.isEnabled = settings.predictions && settings.learningEnabled && !settings.privateMode
         let style = settings.appearance
@@ -327,6 +334,7 @@ final class PreferencesWindow: NSWindowController {
     }
 
     @objc private func changeSettings() {
+        settings.inputScheme = InputScheme.allCases[inputScheme.indexOfSelectedItem]
         settings.pageSize = pageSizes.selectedSegment + 3
         settings.expandedRows = expandedRows.selectedSegment + CatSettings.expandedRowRange.lowerBound
         settings.predictions = predictions.state == .on

@@ -5,6 +5,8 @@ deps="$PWD/.build/deps"
 build="$PWD/.build"
 app="$build/gdmm.app"
 ice_rev=a324536f15d62f0f46315c4ee93f58d01d294342
+wubi_rev=3c3ae84262477f41dadb20aff6bc2b39fa3b38de
+wubi="$deps/rime-wubi-source"
 mkdir -p "$deps"
 if [[ ! -f "$deps/Squirrel.pkg" ]]; then
     curl -fL --retry 2 -o "$deps/Squirrel.pkg.part" https://github.com/rime/squirrel/releases/download/1.1.2/Squirrel-1.1.2.pkg
@@ -21,6 +23,13 @@ fi
 if [[ $(git -C "$deps/ice" rev-parse HEAD 2>/dev/null || true) != "$ice_rev" ]]; then
     git -C "$deps/ice" fetch --depth=1 https://github.com/iDvel/rime-ice.git "$ice_rev"
     git -C "$deps/ice" checkout -q --detach FETCH_HEAD
+fi
+if [[ ! -d "$wubi/.git" ]]; then
+    git init -q "$wubi"
+fi
+if [[ $(git -C "$wubi" rev-parse HEAD 2>/dev/null || true) != "$wubi_rev" ]]; then
+    git -C "$wubi" fetch --depth=1 https://github.com/rime/rime-wubi.git "$wubi_rev"
+    git -C "$wubi" checkout -q --detach FETCH_HEAD
 fi
 checkout_source() {
     local project="$1" ref="$2" revision="$3" directory="$deps/$1-source"
@@ -53,11 +62,14 @@ cp Resources/*.yaml "$shared/"
 cp "$upstream/Frameworks/librime.1.dylib" "$contents/Frameworks/"
 cp "$upstream/Resources/LICENSE.txt" "$contents/Resources/Squirrel-LICENSE.txt"
 cp "$deps/ice/LICENSE" "$contents/Resources/Rime-Ice-LICENSE.txt"
+cp "$wubi/LICENSE" "$contents/Resources/Rime-Wubi-LICENSE.txt"
+cp "$wubi/AUTHORS" "$contents/Resources/Rime-Wubi-AUTHORS.txt"
+cp "$wubi/wubi86.dict.yaml" "$shared/"
 cp "$deps/ice/"{default.yaml,rime_ice.dict.yaml,melt_eng.dict.yaml,melt_eng.schema.yaml} "$shared/"
 cp "$deps/ice/cn_dicts/"{8105,base,ext,tencent,others}.dict.yaml "$shared/cn_dicts/"
 cp "$deps/ice/en_dicts/"{en.dict.yaml,en_ext.dict.yaml,cn_en.txt} "$shared/en_dicts/"
 # Precompile the dictionaries in an isolated build profile. Cache across UI-only rebuilds.
-data_key=$(shasum -a 256 Sources/CompileData.c Resources/{*.custom,*.dict,*.schema}.yaml "$deps/librime-source/src/rime_api.h" \
+data_key=$(shasum -a 256 Sources/CompileData.c Resources/{*.custom,*.dict,*.schema}.yaml "$wubi/wubi86.dict.yaml" "$deps/librime-source/src/rime_api.h" \
     "$upstream/Frameworks/librime.1.dylib" "$deps/ice/"*.yaml "$deps/ice/cn_dicts/"*.yaml \
     "$deps/ice/en_dicts/"*.yaml "$deps/ice/en_dicts/cn_en.txt" | shasum -a 256 | cut -d' ' -f1)
 compiled="$build/data-$data_key"
@@ -67,18 +79,23 @@ if [[ ! -d "$compiled" ]]; then
     xcrun clang -I "$deps/librime-source/src" Sources/CompileData.c "$contents/Frameworks/librime.1.dylib" \
         -Wl,-rpath,"$contents/Frameworks" -o "$stage/compile-data"
     "$stage/compile-data" "$shared" "$stage/profile"
-    for table in default.yaml gdmm.schema.yaml gdmm_exact.schema.yaml cat_exact.prism.bin melt_eng.schema.yaml {cat_pinyin,melt_eng}.{table,prism}.bin; do
+    for table in default.yaml {gdmm,gdmm_exact,gdmm_wubi,gdmm_mixed,gdmm_mixed_exact,melt_eng}.schema.yaml \
+        cat_exact.prism.bin {cat_pinyin,wubi86,melt_eng}.{table,prism}.bin; do
         test -s "$stage/profile/build/$table"
     done
     mv "$stage/profile/build" "$compiled"
 fi
 cp -R "$compiled" "$contents/SharedSupport/build"
-# Read-only modes must disable both Rime learners, including the English table.
-# Derive from resolved schemas so the two modes always use the same dictionaries.
-for schema in gdmm gdmm_exact; do
+# Derive read-only schemas from the resolved tables so privacy mode keeps the same candidates.
+for schema in gdmm gdmm_exact gdmm_wubi gdmm_mixed gdmm_mixed_exact; do
     input="$contents/SharedSupport/build/$schema.schema.yaml"
     output="$contents/SharedSupport/build/${schema}_quiet.schema.yaml"
-    [[ $(grep -c 'enable_user_dict: true' "$input") == 2 ]]
+    case "$schema" in
+        gdmm_wubi) learners=1 ;;
+        gdmm_mixed*) learners=3 ;;
+        *) learners=2 ;;
+    esac
+    [[ $(grep -c 'enable_user_dict: true' "$input") == "$learners" ]]
     sed -e "s/schema_id: $schema$/schema_id: ${schema}_quiet/" \
         -e 's/enable_user_dict: true/enable_user_dict: false/g' "$input" > "$output"
     grep -q "schema_id: ${schema}_quiet" "$output"

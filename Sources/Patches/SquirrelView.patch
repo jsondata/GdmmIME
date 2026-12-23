@@ -1,0 +1,136 @@
+--- a/sources/SquirrelView.swift
++++ b/sources/SquirrelView.swift
+@@ -217,7 +217,8 @@
+     }
+ 
+     NSBezierPath.defaultLineWidth = 0
+-    backgroundPath = drawSmoothLines(rectVertex(of: backgroundRect), straightCorner: Set(), alpha: 0.3 * theme.cornerRadius, beta: 1.4 * theme.cornerRadius)
++    let panelBackgroundRect = theme.vertical ? backgroundRect : dirtyRect
++    backgroundPath = drawSmoothLines(rectVertex(of: panelBackgroundRect), straightCorner: Set(), alpha: 0.3 * theme.cornerRadius, beta: 1.4 * theme.cornerRadius)
+ 
+     self.layer?.sublayers = nil
+     let backPath = backgroundPath?.mutableCopy()
+@@ -287,7 +288,9 @@
+       }
+       panelLayer.addSublayer(layer)
+     }
+-    panelLayer.setAffineTransform(CGAffineTransform(translationX: theme.pagingOffset, y: 0))
++    if theme.vertical {
++      panelLayer.setAffineTransform(CGAffineTransform(translationX: theme.pagingOffset, y: 0))
++    }
+     let panelPath = CGMutablePath()
+     panelPath.addPath(backgroundPath!, transform: panelLayer.affineTransform().scaledBy(x: 1, y: -1).translatedBy(x: 0, y: -dirtyRect.height))
+ 
+@@ -296,13 +299,11 @@
+       self.layer?.addSublayer(pagingLayer)
+     }
+     let flipTransform = CGAffineTransform(scaleX: 1, y: -1).translatedBy(x: 0, y: -dirtyRect.height)
+-    if let downPath {
+-      panelPath.addPath(downPath, transform: flipTransform)
+-      self.downPath = downPath.copy()
+-    }
+-    if let upPath {
+-      panelPath.addPath(upPath, transform: flipTransform)
+-      self.upPath = upPath.copy()
++    self.downPath = downPath
++    self.upPath = upPath
++    if theme.vertical {
++      if let downPath { panelPath.addPath(downPath, transform: flipTransform) }
++      if let upPath { panelPath.addPath(upPath, transform: flipTransform) }
+     }
+ 
+     shape.path = panelPath
+@@ -318,8 +319,10 @@
+     if let upPath = self.upPath, upPath.contains(clickPoint) {
+       return (nil, nil, true)
+     }
++    let theme = currentTheme
++    if !theme.vertical && clickPoint.x >= textView.frame.maxX { return (nil, nil, nil) }
+     if let path = shape.path, path.contains(clickPoint) {
+-      var point = NSPoint(x: clickPoint.x - textView.textContainerInset.width - currentTheme.pagingOffset,
++      var point = NSPoint(x: clickPoint.x - textView.frame.minX - textView.textContainerInset.width,
+                           y: clickPoint.y - textView.textContainerInset.height)
+       let fragment = textLayoutManager.textLayoutFragment(for: point)
+       if let fragment = fragment {
+@@ -726,42 +729,57 @@
+     return newRect
+   }
+ 
+-  func triangle(center: NSPoint, radius: CGFloat) -> [NSPoint] {
+-    [NSPoint(x: center.x, y: center.y + radius),
+-     NSPoint(x: center.x + 0.5 * sqrt(3) * radius, y: center.y - 0.5 * radius),
+-     NSPoint(x: center.x - 0.5 * sqrt(3) * radius, y: center.y - 0.5 * radius)]
++  private func pageButton(at center: CGPoint, size: CGSize, up: Bool,
++                          backgroundColor: CGColor?) -> (CAShapeLayer, CGPath) {
++    let rect = CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2,
++                      width: size.width, height: size.height)
++    let hitPath = CGPath(roundedRect: rect, cornerWidth: 2.5, cornerHeight: 2.5, transform: nil)
++    let button = shapeFromPath(path: hitPath)
++    button.fillColor = backgroundColor
++
++    let arrow = CGMutablePath()
++    let inset = min(3.2, rect.height * 0.38)
++    let direction: CGFloat = up ? -1 : 1
++    arrow.move(to: CGPoint(x: center.x - inset, y: center.y - direction * inset / 2))
++    arrow.addLine(to: CGPoint(x: center.x, y: center.y + direction * inset / 2))
++    arrow.addLine(to: CGPoint(x: center.x + inset, y: center.y - direction * inset / 2))
++    let chevron = shapeFromPath(path: arrow)
++    chevron.fillColor = nil
++    chevron.strokeColor = NSColor.labelColor.cgColor
++    chevron.lineWidth = 1.1
++    chevron.lineCap = .round
++    chevron.lineJoin = .round
++    button.addSublayer(chevron)
++    return (button, hitPath)
+   }
+ 
+   func pagingLayer(theme: SquirrelTheme, preeditRect: CGRect) -> (CAShapeLayer, CGPath?, CGPath?) {
+     let layer = CAShapeLayer()
++    layer.name = "candidatePaging"
+     guard theme.showPaging && (canPageUp || canPageDown) else { return (layer, nil, nil) }
+     guard let firstCandidate = candidateRanges.first, let range = convert(range: firstCandidate) else { return (layer, nil, nil) }
+-    var height = contentRect(range: range).height
++    let height = contentRect(range: range).height + theme.linespace
+     let preeditHeight = max(0, preeditRect.height + theme.preeditLinespace / 2 + theme.hilitedCornerRadius / 2 - theme.edgeInset.height) + theme.edgeInset.height - theme.linespace / 2
+-    height += theme.linespace
+-    let radius = min(0.5 * theme.pagingOffset, 2 * height / 9)
+-    let effectiveRadius = min(theme.cornerRadius, 0.6 * radius)
+-    guard let trianglePath = drawSmoothLines(
+-      triangle(center: .zero, radius: radius),
+-      straightCorner: [], alpha: 0.3 * effectiveRadius, beta: 1.4 * effectiveRadius
+-    ) else {
+-      return (layer, nil, nil)
+-    }
++    let size = CGSize(width: min(theme.pagingOffset - 2, 16), height: min(height / 3 - 1, 12))
++    guard size.width > 2, size.height > 2 else { return (layer, nil, nil) }
++
++    let x = theme.vertical ? theme.pagingOffset / 2 : bounds.maxX - theme.pagingOffset / 2
++    let backgroundColor = theme.vertical ? theme.backgroundColor.cgColor : nil
+     var downPath: CGPath?
+     var upPath: CGPath?
+     if canPageDown {
+-      var downTransform = CGAffineTransform(translationX: 0.5 * theme.pagingOffset, y: 2 * height / 3 + preeditHeight)
+-      let downLayer = shapeFromPath(path: trianglePath.copy(using: &downTransform))
+-      downLayer.fillColor = theme.backgroundColor.cgColor
+-      downPath = trianglePath.copy(using: &downTransform)
+-      layer.addSublayer(downLayer)
++      let center = CGPoint(x: x, y: 2 * height / 3 + preeditHeight)
++      let (button, hitPath) = pageButton(at: center, size: size, up: false,
++                                        backgroundColor: backgroundColor)
++      downPath = hitPath
++      layer.addSublayer(button)
+     }
+     if canPageUp {
+-      var upTransform = CGAffineTransform(rotationAngle: .pi).translatedBy(x: -0.5 * theme.pagingOffset, y: -height / 3 - preeditHeight)
+-      let upLayer = shapeFromPath(path: trianglePath.copy(using: &upTransform))
+-      upLayer.fillColor = theme.backgroundColor.cgColor
+-      upPath = trianglePath.copy(using: &upTransform)
+-      layer.addSublayer(upLayer)
++      let center = CGPoint(x: x, y: height / 3 + preeditHeight)
++      let (button, hitPath) = pageButton(at: center, size: size, up: true,
++                                        backgroundColor: backgroundColor)
++      upPath = hitPath
++      layer.addSublayer(button)
+     }
+     return (layer, downPath, upPath)
+   }
