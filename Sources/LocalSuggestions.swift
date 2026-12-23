@@ -12,6 +12,7 @@ final class LocalSuggestions {
     private static let maximumPairs = 2048
     private static let storage = DispatchQueue(label: "gdmm.predictions", qos: .utility)
     private let table: [String: [Choice]]
+    private let knownIDs: Set<String>
     private let userURL: URL
     private let lock = NSLock()
     private var counts: [String: UInt16]
@@ -22,6 +23,7 @@ final class LocalSuggestions {
         let table = Self.readTable(seedURL)
         self.table = table
         let knownIDs = Set(table.values.flatMap { $0.map(\.id) })
+        self.knownIDs = knownIDs
         counts = Self.storage.sync { Self.readCounts(userURL, knownIDs: knownIDs) }
     }
 
@@ -75,9 +77,10 @@ final class LocalSuggestions {
     }
     func replace(_ value: [String: UInt16]) throws {
         try validate(value)
+        let filtered = value.filter { knownIDs.contains($0.key) }
         flush()
-        try LocalProfileFile.save(value, at: userURL)
-        lock.withLock { counts = value }
+        try LocalProfileFile.save(filtered, at: userURL)
+        lock.withLock { counts = filtered }
     }
 
     func clearLearned() {

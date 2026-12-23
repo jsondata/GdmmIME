@@ -1,6 +1,6 @@
 --- SquirrelPanel.swift
 +++ SquirrelPanel.swift
-@@ -5,13 +5,37 @@
+@@ -5,19 +5,44 @@
  //  Created by Leo Liu on 5/10/24.
  //
  
@@ -38,7 +38,14 @@
    var position: NSRect
    private var screenRect: NSRect = .zero
    private var maxHeight: CGFloat = 0
-@@ -48,6 +72,7 @@
+ 
+   private var statusMessage: String = ""
+   private var statusTimer: Timer?
++  private var showingStatus = false
+ 
+   private var preedit: String = ""
+   private var selRange: NSRange = .empty
+@@ -48,6 +73,7 @@
      back.wantsLayer = true
      back.layer?.mask = view.shape
      let contentView = NSView()
@@ -46,11 +53,14 @@
      contentView.addSubview(back)
      contentView.addSubview(view)
      contentView.addSubview(view.textView)
-@@ -150,13 +175,19 @@
+@@ -150,13 +176,22 @@
    func hide() {
      statusTimer?.invalidate()
      statusTimer = nil
++    showingStatus = false
++    view.statusBackgroundColor = nil
 +    contentView?.layer?.removeAnimation(forKey: "candidateFade")
++    contentView?.layer?.removeAnimation(forKey: "statusFlip")
 +    #if FRONTEND_TEST
 +    offscreenVisible = false
 +    #else
@@ -66,7 +76,17 @@
      if update {
        self.preedit = preedit
        self.selRange = selRange
-@@ -211,50 +242,55 @@
+@@ -174,6 +209,9 @@
+       statusMessage = ""
+       statusTimer?.invalidate()
+       statusTimer = nil
++      showingStatus = false
++      view.statusBackgroundColor = nil
++      contentView?.layer?.removeAnimation(forKey: "statusFlip")
+     } else {
+       if !statusMessage.isEmpty {
+         show(status: statusMessage)
+@@ -211,50 +249,55 @@
      }
  
      // candidates
@@ -153,7 +173,7 @@
        if i > 0 {
          text.append(lineSeparator)
        }
-@@ -262,18 +298,24 @@
+@@ -262,18 +305,24 @@
        if vertical {
          str.addAttribute(.verticalGlyphForm, value: 1, range: NSRange(location: 0, length: str.length))
        }
@@ -183,7 +203,7 @@
        line.addAttribute(.paragraphStyle, value: paragraphStyleCandidate, range: NSRange(location: 0, length: line.length))
  
        candidateRanges.append(NSRange(location: text.length, length: line.length))
-@@ -306,6 +348,7 @@
+@@ -306,6 +355,7 @@
    }
  
    func load(config: SquirrelConfig, forDarkMode isDark: Bool) {
@@ -191,7 +211,7 @@
      if isDark {
        view.darkTheme = SquirrelTheme()
        view.darkTheme.load(config: config, dark: true)
-@@ -325,17 +368,21 @@
+@@ -325,17 +375,21 @@
  
    func currentScreen() {
      if let screen = NSScreen.main {
@@ -216,28 +236,59 @@
      let fontScale = font.pointSize / 12
      let textWidthRatio = min(1, 1 / (vertical ? 4 : 3) + fontScale / 12)
      let maxWidth = if vertical {
-@@ -398,7 +445,7 @@
-       panelRect.size = NSSize(width: min(0.95 * screenRect.width, contentRect.width + theme.edgeInset.width * 2),
-                               height: min(0.95 * screenRect.height, contentRect.height + theme.edgeInset.height * 2))
-       panelRect.size.width += theme.pagingOffset
+@@ -359,9 +413,11 @@
+       self.appearance = NSAppearance(named: .aqua)
+     }
+ 
++    let inset = showingStatus ? NSSize(width: 10, height: 6) : theme.edgeInset
++    let pagingOffset: CGFloat = showingStatus ? 0 : theme.pagingOffset
+     // Break line if the text is too long, based on screen size.
+     let textWidth = maxTextWidth()
+-    let maxTextHeight = vertical ? screenRect.width - theme.edgeInset.width * 2 : screenRect.height - theme.edgeInset.height * 2
++    let maxTextHeight = vertical ? screenRect.width - inset.width * 2 : screenRect.height - inset.height * 2
+     view.textContainer.size = NSSize(width: textWidth, height: maxTextHeight)
+ 
+     var panelRect = NSRect.zero
+@@ -395,10 +451,10 @@
+         panelRect.origin.x += preeditRect.height + theme.edgeInset.width
+       }
+     } else {
+-      panelRect.size = NSSize(width: min(0.95 * screenRect.width, contentRect.width + theme.edgeInset.width * 2),
+-                              height: min(0.95 * screenRect.height, contentRect.height + theme.edgeInset.height * 2))
+-      panelRect.size.width += theme.pagingOffset
 -      panelRect.origin = NSPoint(x: position.minX - theme.pagingOffset, y: position.minY - SquirrelTheme.offsetHeight - panelRect.height)
++      panelRect.size = NSSize(width: min(0.95 * screenRect.width, contentRect.width + inset.width * 2),
++                              height: min(0.95 * screenRect.height, contentRect.height + inset.height * 2))
++      panelRect.size.width += pagingOffset
 +      panelRect.origin = NSPoint(x: position.minX, y: position.minY - SquirrelTheme.offsetHeight - panelRect.height)
      }
      if panelRect.maxX > screenRect.maxX {
        panelRect.origin.x = screenRect.maxX - panelRect.width
-@@ -435,5 +482,5 @@
+@@ -434,13 +490,13 @@
+ 
      view.frame = contentView!.bounds
      view.textView.frame = contentView!.bounds
-     view.textView.frame.size.width -= theme.pagingOffset
+-    view.textView.frame.size.width -= theme.pagingOffset
 -    view.textView.frame.origin.x += theme.pagingOffset
-+    if vertical { view.textView.frame.origin.x += theme.pagingOffset }
-     view.textView.textContainerInset = theme.edgeInset
-@@ -448,8 +495,20 @@
+-    view.textView.textContainerInset = theme.edgeInset
++    view.textView.frame.size.width -= pagingOffset
++    if vertical { view.textView.frame.origin.x += pagingOffset }
++    view.textView.textContainerInset = inset
+ 
+-    if theme.translucency {
++    if theme.translucency && !showingStatus {
+       back.frame = contentView!.bounds
+-      back.frame.size.width += theme.pagingOffset
++      back.frame.size.width += pagingOffset
+       back.appearance = NSApp.effectiveAppearance
+       back.isHidden = false
+     } else {
+@@ -448,29 +504,71 @@
      }
      alphaValue = theme.alpha
      invalidateShadow()
 +    // Present once per composition. Never delay key handling, redraws or selection.
-+    if !isVisible && appliedStyle?.animate == true && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
++    if !showingStatus && !isVisible && appliedStyle?.animate == true && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
 +      let fade = CABasicAnimation(keyPath: "opacity")
 +      fade.fromValue = 0.68
 +      fade.toValue = 1
@@ -253,8 +304,56 @@
 +    #endif
    }
  
++  private func playStatusFlip() {
++    guard let layer = contentView?.layer,
++          !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
++    layer.removeAnimation(forKey: "candidateFade")
++    layer.removeAnimation(forKey: "statusFlip")
++    let centerX = layer.bounds.midX
++    let centerY = layer.bounds.midY
++    var perspective = CATransform3DIdentity
++    perspective.m34 = -1.0 / 260.0
++    let startTransform = CATransform3DConcat(
++      CATransform3DConcat(
++        CATransform3DMakeTranslation(-centerX, -centerY, 0),
++        CATransform3DRotate(perspective, .pi / 2, 0, 1, 0)
++      ),
++      CATransform3DMakeTranslation(centerX, centerY, 0)
++    )
++    let flip = CABasicAnimation(keyPath: "transform")
++    flip.fromValue = NSValue(caTransform3D: startTransform)
++    flip.toValue = NSValue(caTransform3D: CATransform3DIdentity)
++    flip.duration = 0.22
++    flip.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
++    layer.add(flip, forKey: "statusFlip")
++  }
++
    func show(status message: String) {
-@@ -467,10 +526,4 @@
++    applyAppearance()
++    showingStatus = true
++    view.statusBackgroundColor = .black
+     let theme = view.currentTheme
+-    let text = NSMutableAttributedString(string: message, attributes: theme.attrs)
+-    text.addAttribute(.paragraphStyle, value: theme.paragraphStyle, range: NSRange(location: 0, length: text.length))
++    let style = (theme.paragraphStyle.mutableCopy() as! NSMutableParagraphStyle)
++    style.alignment = .center
++    style.paragraphSpacing = 0
++    style.paragraphSpacingBefore = 0
++    let attrs: [NSAttributedString.Key: Any] = [
++      .foregroundColor: NSColor.white,
++      .font: candidateFont,
++      .paragraphStyle: style
++    ]
++    let text = NSAttributedString(string: message, attributes: attrs)
+     view.textContentStorage.attributedString = text
+     view.textView.setLayoutOrientation(vertical ? .vertical : .horizontal)
+     view.drawView(candidateRanges: [NSRange(location: 0, length: text.length)], hilightedIndex: -1,
+                   preeditRange: .empty, highlightedPreeditRange: .empty, canPageUp: false, canPageDown: false)
+     show()
++    playStatusFlip()
+ 
+     statusTimer?.invalidate()
+     statusTimer = Timer.scheduledTimer(withTimeInterval: SquirrelTheme.showStatusDuration, repeats: false) { _ in
        self.hide()
      }
    }

@@ -117,11 +117,20 @@ final class SquirrelInputController: IMKInputController {
     let words: [String]
     let size: Int
     var page = 0
+    var offset = 0
     var start: Int { page * size }
     var last: Bool { start + size >= words.count }
     var visible: [String] { Array(words.dropFirst(start).prefix(size)) }
   }
   private var predictions: PredictionPage?
+  // Hold an invisible marked range while predictions are visible so macOS
+  // apps (TextEdit, Electron, browsers, WeChat) do not move the caret on ←/→.
+  private var predictionMarked = false
+
+  private func isSameClient(_ old: IMKTextInput, _ next: IMKTextInput) -> Bool {
+    if (old as AnyObject) === (next as AnyObject) { return true }
+    return (old as AnyObject).isEqual(next)
+  }
 
   private func bindClient(_ sender: Any?) {
     guard let next = sender as? IMKTextInput else { return }
@@ -131,7 +140,7 @@ final class SquirrelInputController: IMKInputController {
       hidePalettes()
       destroySession()
     }
-    if let old = client, (old as AnyObject) !== (next as AnyObject) {
+    if let old = client, !isSameClient(old, next) {
       // A reused controller must never send the old preedit to the new host.
       if !preedit.isEmpty { commitComposition(old) }
       clearContext()
@@ -149,8 +158,23 @@ final class SquirrelInputController: IMKInputController {
     bindClient(sender)
     if preedit.isEmpty { privateComposition = false }
     if event.type == .keyDown && preedit.isEmpty && !context.previous.isEmpty {
+      let navigatingPredictions: Bool
+      if let list = predictions, modifiers.intersection([.shift, .command, .option, .control]).isEmpty {
+        switch Int(event.keyCode) {
+        case kVK_UpArrow, kVK_DownArrow, kVK_LeftArrow, kVK_RightArrow, kVK_Space:
+          navigatingPredictions = true
+        case kVK_PageUp, kVK_ANSI_Minus, kVK_ANSI_LeftBracket:
+          navigatingPredictions = list.page > 0
+        case kVK_PageDown, kVK_ANSI_Equal, kVK_ANSI_RightBracket:
+          navigatingPredictions = !list.last
+        default:
+          navigatingPredictions = false
+        }
+      } else {
+        navigatingPredictions = false
+      }
       context.check(client?.selectedRange())
-      if context.previous.isEmpty { dismissPredictions() }
+      if context.previous.isEmpty && !navigatingPredictions { dismissPredictions() }
     }
     if event.type == .leftMouseDown || modifiers.contains(.capsLock) { clearContext() }
     if event.type == .flagsChanged {
@@ -179,6 +203,7 @@ final class SquirrelInputController: IMKInputController {
                             sessionSchema != NSApp.squirrelAppDelegate.settings.schema)) {
       createSession()
       if session == 0 {
+        hidePalettes()
         return false
       }
     }
@@ -224,7 +249,7 @@ final class SquirrelInputController: IMKInputController {
         if rimeKeycode != 0 {
           let rimeModifiers = SquirrelKeycode.osxModifiersToRime(modifiers: modifiers)
           handled = processKey(rimeKeycode, modifiers: rimeModifiers)
-          rimeUpdate(preferEarlier: [kVK_LeftArrow, kVK_PageUp, kVK_ANSI_Minus].contains(Int(keyCode)))
+          rimeUpdate(preferEarlier: [kVK_LeftArrow, kVK_PageUp, kVK_ANSI_Minus, kVK_ANSI_LeftBracket].contains(Int(keyCode)))
         }
       }
 
@@ -292,10 +317,10 @@ final class SquirrelInputController: IMKInputController {
     return true
   }
 
-  // Leave the pinyin separator ('), paging keys (- and =) and Rime's
+  // Leave the pinyin separator ('), paging keys (-, =, [ and ]) and Rime's
   // email/identifier patterns (@ and _) available during composition.
   private static let confirmingPunctuation: Set<String> = [
-    ",", ".", "/", ";", "[", "]", "\\", "`", "!", "?", ":", "\"", "<", ">", "(", ")",
+    ",", ".", "/", ";", "\\", "`", "!", "?", ":", "\"", "<", ">", "(", ")",
     "{", "}", "~", "^", "#", "$", "%", "&", "*", "+", "|"
   ]
 
@@ -343,8 +368,8 @@ final class SquirrelInputController: IMKInputController {
     guard modifiers.isEmpty else { return false }
     if var custom = shortcut {
       switch Int(event.keyCode) {
-      case kVK_PageUp, kVK_ANSI_Minus: _ = page(up: true); return true
-      case kVK_PageDown, kVK_ANSI_Equal: _ = page(up: false); return true
+      case kVK_PageUp, kVK_ANSI_Minus, kVK_ANSI_LeftBracket: _ = page(up: true); return true
+      case kVK_PageDown, kVK_ANSI_Equal, kVK_ANSI_RightBracket: _ = page(up: false); return true
       case kVK_LeftArrow, kVK_RightArrow:
         custom.offset = min(activeRowRange.count - 1, max(0, custom.offset + (event.keyCode == kVK_LeftArrow ? -1 : 1)))
         shortcut = custom
@@ -376,6 +401,8 @@ final class SquirrelInputController: IMKInputController {
 
     if let predictions {
       displayPredictions(predictions)
+    } else if let shortcut {
+      displayShortcut(shortcut)
     } else {
       rimeUpdate()
     }
@@ -385,6 +412,7 @@ final class SquirrelInputController: IMKInputController {
     if var list = predictions {
       guard up ? list.page > 0 : !list.last else { return false }
       list.page += up ? -1 : 1
+      list.offset = 0
       displayPredictions(list)
       return true
     }
@@ -475,6 +503,12 @@ final class SquirrelInputController: IMKInputController {
 
   override func hidePalettes() {
     predictions = nil
+    if predictionMarked {
+      predictionMarked = false
+      if preedit.isEmpty {
+        client?.setMarkedText("", selectionRange: NSRange(location: 0, length: 0), replacementRange: .empty)
+      }
+    }
     resetCandidateLayout()
     if let panel = NSApp.squirrelAppDelegate.panel, panel.inputController === self {
       panel.hide()
@@ -616,17 +650,22 @@ private extension SquirrelInputController {
 
   private func displayPredictions(_ list: PredictionPage) {
     predictions = list
+    if !predictionMarked && preedit.isEmpty {
+      predictionMarked = true
+      client?.setMarkedText("\u{200B}", selectionRange: NSRange(location: 0, length: 0), replacementRange: .empty)
+    }
     let words = list.visible
+    let highlighted = min(max(0, words.count - 1), max(0, list.offset))
     let hints = words.indices.map { $0 == 0 ? "联想" : "" }
-    showCandidateRows(candidates: words, comments: hints, labels: [], highlighted: 0,
+    showCandidateRows(candidates: words, comments: hints, labels: [], highlighted: highlighted,
                       page: list.page, lastPage: list.last, pageSize: list.size) { start in
       list.words.dropFirst(start).prefix(list.size).map { ($0, "") }
     }
   }
 
   func handlePredictionKey(_ event: NSEvent) -> Bool {
-    // Never convert Space, Return, cursor keys or application shortcuts to a
-    // prediction. Ordinary letters dismiss it and still reach Rime below.
+    // Never convert Space, Return or application shortcuts to a prediction.
+    // Ordinary letters dismiss it and still reach Rime below.
     if event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
        NSApp.squirrelAppDelegate.panel?.inputController === self,
        NSApp.squirrelAppDelegate.panel?.isVisible == true {
@@ -634,14 +673,29 @@ private extension SquirrelInputController {
       case kVK_Escape:
         dismissPredictions()
         return true
-      case kVK_PageUp, kVK_ANSI_Minus:
+      case kVK_LeftArrow, kVK_RightArrow:
+        guard var list = predictions else { break }
+        let count = list.visible.count
+        guard count > 0 else { break }
+        list.offset = min(count - 1, max(0, list.offset + (event.keyCode == kVK_LeftArrow ? -1 : 1)))
+        displayPredictions(list)
+        return true
+      case kVK_Space:
+        guard let list = predictions else { break }
+        let count = list.visible.count
+        guard count > 0 else { break }
+        let offset = min(count - 1, max(0, list.offset))
+        if selectCandidate(activeRowRange.lowerBound + offset) { return true }
+      case kVK_PageUp, kVK_ANSI_Minus, kVK_ANSI_LeftBracket:
         if page(up: true) { return true }
-      case kVK_PageDown, kVK_ANSI_Equal:
+      case kVK_PageDown, kVK_ANSI_Equal, kVK_ANSI_RightBracket:
         if page(up: false) { return true }
       default:
-        if !event.isARepeat, let text = event.characters, let number = Int(text),
-           number > 0, number <= (predictions?.visible.count ?? 0),
-           selectCandidate(activeRowRange.lowerBound + number - 1) { return true }
+        if let text = event.characters, let number = Int(text),
+           number > 0, number <= (predictions?.visible.count ?? 0) {
+          if event.isARepeat { return true }
+          if selectCandidate(activeRowRange.lowerBound + number - 1) { return true }
+        }
       }
     }
     dismissPredictions()
@@ -874,6 +928,7 @@ private extension SquirrelInputController {
   func commit(string: String) {
     guard let client = client else { return }
     preedit = ""
+    predictionMarked = false
     client.insertText(string, replacementRange: .empty)
     if inputSettings.contextual && !inputSettings.privateMode {
       context.append(string, selection: client.selectedRange())

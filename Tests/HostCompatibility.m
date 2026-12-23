@@ -98,7 +98,7 @@ static void checkRemoteHost(Class cls) {
     [controller activateServer:remote];
     typePinyin(controller, (id)remote);
     check(PanelVisible() && key(controller, (id)remote, kVK_Space, @" ", 0) &&
-          !remote.hasMarkedText && [remote.string isEqual:@"你好"], @"Remote UTF-16 confirmation failed");
+          [remote.string isEqual:@"你好\u200B"], @"Remote UTF-16 confirmation failed");
     compose(controller, (id)remote, @"jintian");
     check(key(controller, (id)remote, kVK_Escape, @"\033", 0) &&
           !remote.hasMarkedText && [remote.string isEqual:@"你好"], @"Remote cancellation failed");
@@ -135,8 +135,8 @@ static void testHostCompatibility(Class cls) {
     rich.view.string = @"第一行\n🐱替换👩‍💻";
     rich.view.selectedRange = [rich.string rangeOfString:@"替换"];
     typePinyin(two, (id)rich);
-    check(PanelVisible() && SelectFirst() && !rich.hasMarkedText &&
-          [rich.string isEqual:@"第一行\n🐱你好👩‍💻"], @"Rich text replacement split UTF-16 neighbors");
+    check(PanelVisible() && SelectFirst() &&
+          [rich.string isEqual:@"第一行\n🐱你好\u200B👩‍💻"], @"Rich text replacement split UTF-16 neighbors");
     [two deactivateServer:rich];
 
     NSMutableArray<NSNumber *> *samples = [NSMutableArray array];
@@ -163,8 +163,8 @@ static void testHostCompatibility(Class cls) {
                 if (n >= 2) [samples addObject:@(elapsed * 1000.0)];
                 if (i == 4) check(active.hasMarkedText && PanelVisible(), @"Missing candidate with absent caret");
             }
-            check([active.string isEqual:[prefix stringByAppendingString:@"你好"]] &&
-                  !active.hasMarkedText && PanelVisible(), @"Confirmation in wrong host or no predictions");
+            check([active.string isEqual:[prefix stringByAppendingString:@"你好\u200B"]] &&
+                  PanelVisible(), @"Confirmation in wrong host or no predictions");
             [controller deactivateServer:active];
             check([inactive.string isEqual:unchanged] && !PanelVisible(), @"Focus change modified the other editor");
         }
