@@ -39,7 +39,12 @@ mkdir -p "$contents/MacOS" "$contents/Resources"
 cp "$app/Resources/Predictions.tsv" "$app/Resources/Cat.pdf" "$contents/Resources/"
 swift -module-cache-path "$PWD/.build/modules" "$PWD/Sources/GenerateSkins.swift" "$contents/Resources/Skins"
 if [[ -d Resources/Skins ]]; then
-    cp -R Resources/Skins/. "$contents/Resources/Skins/"
+    for pkg in Resources/Skins/*.gdmm-skin; do
+        [[ -f "$pkg" ]] || continue
+        name="$(basename "$pkg" .gdmm-skin)"
+        mkdir -p "$contents/Resources/Skins/$name"
+        /usr/bin/ditto -x -k "$pkg" "$contents/Resources/Skins/$name"
+    done
 fi
 cp "$info" "$contents/Info.plist"
 for key in CFBundleIdentifier TISInputSourceID; do

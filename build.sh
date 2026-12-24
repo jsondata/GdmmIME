@@ -104,7 +104,12 @@ cp "$shared/en_dicts/cn_en.txt" "$contents/SharedSupport/en_dicts/"
 swift -module-cache-path "$build/modules" "$PWD/Sources/GenerateIcon.swift" "$contents/Resources/Cat.pdf"
 swift -module-cache-path "$build/modules" "$PWD/Sources/GenerateSkins.swift" "$contents/Resources/Skins"
 if [[ -d Resources/Skins ]]; then
-    cp -R Resources/Skins/. "$contents/Resources/Skins/"
+    for pkg in Resources/Skins/*.gdmm-skin; do
+        [[ -f "$pkg" ]] || continue
+        name="$(basename "$pkg" .gdmm-skin)"
+        mkdir -p "$contents/Resources/Skins/$name"
+        /usr/bin/ditto -x -k "$pkg" "$contents/Resources/Skins/$name"
+    done
 fi
 cp Resources/squirrel.yaml "$contents/SharedSupport/build/"
 cp "$deps/librime-source/LICENSE" "$contents/Resources/librime-LICENSE.txt"
