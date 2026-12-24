@@ -103,6 +103,9 @@ done
 cp "$shared/en_dicts/cn_en.txt" "$contents/SharedSupport/en_dicts/"
 swift -module-cache-path "$build/modules" "$PWD/Sources/GenerateIcon.swift" "$contents/Resources/Cat.pdf"
 swift -module-cache-path "$build/modules" "$PWD/Sources/GenerateSkins.swift" "$contents/Resources/Skins"
+if [[ -d Resources/Skins ]]; then
+    cp -R Resources/Skins/. "$contents/Resources/Skins/"
+fi
 cp Resources/squirrel.yaml "$contents/SharedSupport/build/"
 cp "$deps/librime-source/LICENSE" "$contents/Resources/librime-LICENSE.txt"
 ./compile-frontend.sh "$contents" --universal

@@ -1,0 +1,32 @@
+{
+  "id": "shinchan-summer-grass",
+  "name": "小新夏日青草",
+  "background": "#F5FAED",
+  "border": "#5DB442",
+  "borderWidth": 1.5,
+  "cornerRadius": 10,
+  "highlight": "#C8EE8A",
+  "text": "#1D3B16",
+  "highlightedText": "#11290C",
+  "label": "#5B7F4C",
+  "highlightedLabel": "#1D3B16",
+  "accent": "#5DB442",
+  "backgroundImage": "bg.png",
+  "capInsets": {
+    "top": 16,
+    "left": 16,
+    "bottom": 16,
+    "right": 16
+  },
+  "topSpace": 36,
+  "overlays": [
+    {
+      "image": "sticker.png",
+      "anchor": "topRight",
+      "width": 62,
+      "height": 40,
+      "offsetX": 8,
+      "offsetY": -36
+    }
+  ]
+}
