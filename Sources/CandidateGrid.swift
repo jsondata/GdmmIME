@@ -9,7 +9,7 @@ struct CandidateGrid {
     let hints: [String]
 
     init?(words: [String], hints: [String], rowStarts: Set<Int>, font: NSFont,
-          labelFont: NSFont, availableWidth: CGFloat) {
+          labelFont: NSFont, commentFont: NSFont? = nil, availableWidth: CGFloat) {
         guard !rowStarts.isEmpty, !words.isEmpty else { return nil }
         let starts = [0] + rowStarts.sorted()
         let ends = starts.dropFirst() + [words.count]
@@ -22,7 +22,8 @@ struct CandidateGrid {
         // Measure the longest word and hint independently so moving the
         // prediction label between rows doesn't change the column positions.
         let wordWidths = words.map { width($0, font) }
-        let hintWidths = hints.map { $0.isEmpty ? 0 : width(" " + $0, labelFont) }
+        let hintFont = commentFont ?? labelFont
+        let hintWidths = hints.map { $0.isEmpty ? 0 : width(" " + $0, hintFont) }
         var widths = [CGFloat]()
         for column in 0..<count {
             let indices = rows.filter { $0.count > column }.map { $0.lowerBound + column }

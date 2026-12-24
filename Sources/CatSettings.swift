@@ -145,6 +145,9 @@ struct CandidateAppearance: Codable, Equatable {
     var labelFont: NSFont {
         .monospacedDigitSystemFont(ofSize: max(11, CGFloat(pointSize) - 4), weight: .medium)
     }
+    var commentFont: NSFont {
+        .systemFont(ofSize: max(9, CGFloat(pointSize) - 6), weight: .regular)
+    }
 
     init(palette: Palette = .system, typeface: Typeface = .pingFang,
          pointSize: Int = 16, animate: Bool = true, skinID: String? = nil) {

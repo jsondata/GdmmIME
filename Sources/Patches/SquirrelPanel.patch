@@ -1,6 +1,6 @@
 --- SquirrelPanel.swift
 +++ SquirrelPanel.swift
-@@ -5,19 +5,62 @@
+@@ -5,19 +5,64 @@
  //  Created by Leo Liu on 5/10/24.
  //
  
@@ -21,6 +21,7 @@
 +  private var appliedStyle: CandidateAppearance?
 +  private var candidateFont: NSFont = .systemFont(ofSize: 16)
 +  private var numberFont: NSFont = .systemFont(ofSize: 12)
++  private var commentFont: NSFont = .systemFont(ofSize: 10)
  
 +  private var activeSkin: LoadedSkin? {
 +    showingStatus ? nil : NSApp.squirrelAppDelegate.activeSkin
@@ -35,6 +36,7 @@
 +    view.skinTopSpace = customSkin?.manifest.resolvedTopSpace ?? 0
 +    candidateFont = style.font
 +    numberFont = style.labelFont
++    commentFont = style.commentFont
 +    if let custom = customSkin {
 +      view.pagingTintColor = custom.manifest.textColor
 +      for theme in [view.lightTheme, view.darkTheme] {
@@ -63,7 +65,7 @@
  
    private var preedit: String = ""
    private var selRange: NSRange = .empty
-@@ -48,6 +91,7 @@
+@@ -48,6 +93,7 @@
      back.wantsLayer = true
      back.layer?.mask = view.shape
      let contentView = NSView()
@@ -71,7 +73,7 @@
      contentView.addSubview(back)
      contentView.addSubview(view)
      contentView.addSubview(view.textView)
-@@ -150,13 +194,22 @@
+@@ -150,13 +196,22 @@
    func hide() {
      statusTimer?.invalidate()
      statusTimer = nil
@@ -94,7 +96,7 @@
      if update {
        self.preedit = preedit
        self.selRange = selRange
-@@ -174,6 +227,9 @@
+@@ -174,6 +229,9 @@
        statusMessage = ""
        statusTimer?.invalidate()
        statusTimer = nil
@@ -104,13 +106,13 @@
      } else {
        if !statusMessage.isEmpty {
          show(status: statusMessage)
-@@ -211,50 +267,59 @@
+@@ -211,50 +269,60 @@
      }
  
      // candidates
 +    let grid = CandidateGrid(words: candidates, hints: comments,
 +                             rowStarts: linear && !vertical ? rowStarts : [],
-+                             font: candidateFont, labelFont: numberFont, availableWidth: maxTextWidth())
++                             font: candidateFont, labelFont: numberFont, commentFont: commentFont, availableWidth: maxTextWidth())
      var candidateRanges = [NSRange]()
      for i in 0..<candidates.count {
 -      let attrs = i == index ? theme.highlightedAttrs : theme.attrs
@@ -125,8 +127,9 @@
 +      attrs[.foregroundColor] = i == index ? (custom?.highlightedTextColor ?? skin.highlightedText) : (custom?.textColor ?? skin.text)
 +      labelAttrs[.font] = numberFont
 +      labelAttrs[.foregroundColor] = i == index ? (custom?.highlightedLabelColor ?? skin.highlightedLabel) : (custom?.labelColor ?? skin.label)
-+      commentAttrs[.font] = numberFont
-+      commentAttrs[.foregroundColor] = i == index ? (custom?.highlightedLabelColor ?? skin.highlightedLabel) : (custom?.labelColor ?? skin.label)
++      commentAttrs[.font] = commentFont
++      let baseHintColor = i == index ? (custom?.highlightedLabelColor ?? skin.highlightedLabel) : (custom?.labelColor ?? skin.label)
++      commentAttrs[.foregroundColor] = baseHintColor.withAlphaComponent(0.65)
  
 -      let label = if theme.candidateFormat.contains(/\[label\]/) {
 -        if labels.count > 1 && i < labels.count {
@@ -195,7 +198,7 @@
        if i > 0 {
          text.append(lineSeparator)
        }
-@@ -262,18 +327,24 @@
+@@ -262,18 +330,24 @@
        if vertical {
          str.addAttribute(.verticalGlyphForm, value: 1, range: NSRange(location: 0, length: str.length))
        }
@@ -225,7 +228,7 @@
        line.addAttribute(.paragraphStyle, value: paragraphStyleCandidate, range: NSRange(location: 0, length: line.length))
  
        candidateRanges.append(NSRange(location: text.length, length: line.length))
-@@ -306,6 +377,7 @@
+@@ -306,6 +380,7 @@
    }
  
    func load(config: SquirrelConfig, forDarkMode isDark: Bool) {
@@ -233,7 +236,7 @@
      if isDark {
        view.darkTheme = SquirrelTheme()
        view.darkTheme.load(config: config, dark: true)
-@@ -325,17 +397,21 @@
+@@ -325,17 +400,21 @@
  
    func currentScreen() {
      if let screen = NSScreen.main {
@@ -258,7 +261,7 @@
      let fontScale = font.pointSize / 12
      let textWidthRatio = min(1, 1 / (vertical ? 4 : 3) + fontScale / 12)
      let maxWidth = if vertical {
-@@ -359,9 +435,12 @@
+@@ -359,9 +438,12 @@
        self.appearance = NSAppearance(named: .aqua)
      }
  
@@ -272,7 +275,7 @@
      view.textContainer.size = NSSize(width: textWidth, height: maxTextHeight)
  
      var panelRect = NSRect.zero
-@@ -395,10 +474,10 @@
+@@ -395,10 +477,10 @@
          panelRect.origin.x += preeditRect.height + theme.edgeInset.width
        }
      } else {
@@ -287,7 +290,7 @@
      }
      if panelRect.maxX > screenRect.maxX {
        panelRect.origin.x = screenRect.maxX - panelRect.width
-@@ -434,13 +513,14 @@
+@@ -434,13 +516,14 @@
  
      view.frame = contentView!.bounds
      view.textView.frame = contentView!.bounds
@@ -307,7 +310,7 @@
        back.appearance = NSApp.effectiveAppearance
        back.isHidden = false
      } else {
-@@ -448,29 +528,71 @@
+@@ -448,29 +531,71 @@
      }
      alphaValue = theme.alpha
      invalidateShadow()

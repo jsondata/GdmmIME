@@ -197,7 +197,9 @@ private func testPreferences() {
     panel.update(preedit: "", selRange: .empty, caretPos: 0, candidates: ["猫[comment]"], comments: ["联想"],
                  labels: [], highlighted: 0, page: 0, lastPage: true, update: true)
     let text = panel.contentView!.subviews.compactMap { $0 as? NSTextView }.first!.textContentStorage!.attributedString!
-    precondition(text.string == "1 猫[comment] 联想" && text.attribute(.font, at: 2, effectiveRange: nil) as? NSFont == expected.font)
+    precondition(text.string == "1 猫[comment] 联想" &&
+                 text.attribute(.font, at: 2, effectiveRange: nil) as? NSFont == expected.font &&
+                 text.attribute(.font, at: text.length - 1, effectiveRange: nil) as? NSFont == expected.commentFont)
     for (index, skin) in CandidateAppearance.Palette.allCases.enumerated() {
         palette.selectedSegment = index
         send(palette)
