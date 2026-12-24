@@ -1,6 +1,6 @@
 --- a/sources/SquirrelView.swift
 +++ b/sources/SquirrelView.swift
-@@ -34,6 +34,10 @@
+@@ -34,6 +34,11 @@
    var highlightedPreeditRange: NSRange = .empty
    var separatorWidth: CGFloat = 0
    var shape = CAShapeLayer()
@@ -8,10 +8,11 @@
 +  var pagingTintColor: NSColor?
 +  var activeSkin: LoadedSkin?
 +  var skinTopSpace: CGFloat = 0
++  var skinRightSpace: CGFloat = 0
    private var downPath: CGPath?
    private var upPath: CGPath?
  
-@@ -62,7 +66,7 @@
+@@ -62,7 +67,7 @@
      super.init(frame: frameRect)
      textContainer.lineFragmentPadding = 0
      self.wantsLayer = true
@@ -20,7 +21,7 @@
    }
    required init?(coder: NSCoder) {
      fatalError("init(coder:) has not been implemented")
-@@ -137,7 +141,10 @@
+@@ -137,7 +142,10 @@
      var highlightedPreeditPath: CGMutablePath?
      let theme = currentTheme
  
@@ -32,17 +33,21 @@
      containingRect.size.width -= theme.pagingOffset
      let backgroundRect = containingRect
  
-@@ -217,7 +224,8 @@
+@@ -217,7 +225,12 @@
      }
  
      NSBezierPath.defaultLineWidth = 0
 -    backgroundPath = drawSmoothLines(rectVertex(of: backgroundRect), straightCorner: Set(), alpha: 0.3 * theme.cornerRadius, beta: 1.4 * theme.cornerRadius)
 +    let panelBackgroundRect = theme.vertical ? backgroundRect : NSRect(x: dirtyRect.origin.x, y: dirtyRect.origin.y, width: dirtyRect.width, height: bodyHeight)
-+    backgroundPath = drawSmoothLines(rectVertex(of: panelBackgroundRect), straightCorner: Set(), alpha: 0.3 * theme.cornerRadius, beta: 1.4 * theme.cornerRadius)
++    if statusBackgroundColor != nil {
++      backgroundPath = CGPath(roundedRect: panelBackgroundRect, cornerWidth: 8, cornerHeight: 8, transform: nil)
++    } else {
++      backgroundPath = drawSmoothLines(rectVertex(of: panelBackgroundRect), straightCorner: Set(), alpha: 0.3 * theme.cornerRadius, beta: 1.4 * theme.cornerRadius)
++    }
  
      self.layer?.sublayers = nil
      let backPath = backgroundPath?.mutableCopy()
-@@ -233,7 +241,25 @@
+@@ -233,7 +246,25 @@
        }
      }
      let panelLayer = shapeFromPath(path: backPath)
@@ -69,16 +74,16 @@
      let panelLayerMask = shapeFromPath(path: backgroundPath)
      panelLayer.mask = panelLayerMask
      self.layer?.addSublayer(panelLayer)
-@@ -250,7 +276,7 @@
+@@ -250,7 +281,7 @@
        layer.mask = mask
        panelLayer.addSublayer(layer)
      }
 -    if theme.borderLineWidth > 0, let color = theme.borderColor {
-+    if theme.borderLineWidth > 0, let color = statusBackgroundColor != nil ? NSColor.white.withAlphaComponent(0.18) : theme.borderColor {
++    if theme.borderLineWidth > 0, statusBackgroundColor == nil, let color = theme.borderColor {
        let borderLayer = shapeFromPath(path: backgroundPath)
        borderLayer.lineWidth = theme.borderLineWidth * 2
        borderLayer.strokeColor = color.cgColor
-@@ -287,23 +313,60 @@
+@@ -287,22 +318,59 @@
        }
        panelLayer.addSublayer(layer)
      }
@@ -134,20 +139,19 @@
 -    if let downPath {
 -      panelPath.addPath(downPath, transform: flipTransform)
 -      self.downPath = downPath.copy()
+-    }
+-    if let upPath {
+-      panelPath.addPath(upPath, transform: flipTransform)
+-      self.upPath = upPath.copy()
 +    self.downPath = downPath
 +    self.upPath = upPath
 +    if theme.vertical {
 +      if let downPath { panelPath.addPath(downPath, transform: flipTransform) }
 +      if let upPath { panelPath.addPath(upPath, transform: flipTransform) }
      }
--    if let upPath {
--      panelPath.addPath(upPath, transform: flipTransform)
--      self.upPath = upPath.copy()
--    }
  
      shape.path = panelPath
-   }
-@@ -318,9 +381,11 @@
+@@ -318,9 +386,11 @@
      if let upPath = self.upPath, upPath.contains(clickPoint) {
        return (nil, nil, true)
      }
@@ -161,7 +165,7 @@
        let fragment = textLayoutManager.textLayoutFragment(for: point)
        if let fragment = fragment {
          point = NSPoint(x: point.x - fragment.layoutFragmentFrame.minX,
-@@ -726,42 +791,57 @@
+@@ -726,42 +796,58 @@
      return newRect
    }
  
@@ -213,7 +217,8 @@
 +    let size = CGSize(width: min(theme.pagingOffset - 2, 16), height: min(height / 3 - 1, 12))
 +    guard size.width > 2, size.height > 2 else { return (layer, nil, nil) }
 +
-+    let x = theme.vertical ? theme.pagingOffset / 2 : bounds.maxX - theme.pagingOffset / 2
++    let rightReserve = (statusBackgroundColor == nil && activeSkin != nil) ? skinRightSpace : 0
++    let x = theme.vertical ? theme.pagingOffset / 2 : bounds.maxX - rightReserve - theme.pagingOffset / 2
 +    let backgroundColor = theme.vertical ? theme.backgroundColor.cgColor : nil
      var downPath: CGPath?
      var upPath: CGPath?

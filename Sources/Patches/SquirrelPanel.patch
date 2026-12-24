@@ -1,6 +1,6 @@
 --- SquirrelPanel.swift
 +++ SquirrelPanel.swift
-@@ -5,19 +5,64 @@
+@@ -5,19 +5,65 @@
  //  Created by Leo Liu on 5/10/24.
  //
  
@@ -34,6 +34,7 @@
 +    appliedStyle = style
 +    view.activeSkin = customSkin
 +    view.skinTopSpace = customSkin?.manifest.resolvedTopSpace ?? 0
++    view.skinRightSpace = customSkin?.manifest.resolvedRightSpace ?? 0
 +    candidateFont = style.font
 +    numberFont = style.labelFont
 +    commentFont = style.commentFont
@@ -65,7 +66,7 @@
  
    private var preedit: String = ""
    private var selRange: NSRange = .empty
-@@ -48,6 +93,7 @@
+@@ -48,6 +94,7 @@
      back.wantsLayer = true
      back.layer?.mask = view.shape
      let contentView = NSView()
@@ -73,7 +74,7 @@
      contentView.addSubview(back)
      contentView.addSubview(view)
      contentView.addSubview(view.textView)
-@@ -150,13 +196,22 @@
+@@ -150,13 +197,22 @@
    func hide() {
      statusTimer?.invalidate()
      statusTimer = nil
@@ -96,7 +97,7 @@
      if update {
        self.preedit = preedit
        self.selRange = selRange
-@@ -174,6 +229,9 @@
+@@ -174,6 +230,9 @@
        statusMessage = ""
        statusTimer?.invalidate()
        statusTimer = nil
@@ -106,7 +107,7 @@
      } else {
        if !statusMessage.isEmpty {
          show(status: statusMessage)
-@@ -211,50 +269,60 @@
+@@ -211,50 +270,60 @@
      }
  
      // candidates
@@ -198,7 +199,7 @@
        if i > 0 {
          text.append(lineSeparator)
        }
-@@ -262,18 +330,24 @@
+@@ -262,18 +331,24 @@
        if vertical {
          str.addAttribute(.verticalGlyphForm, value: 1, range: NSRange(location: 0, length: str.length))
        }
@@ -228,7 +229,7 @@
        line.addAttribute(.paragraphStyle, value: paragraphStyleCandidate, range: NSRange(location: 0, length: line.length))
  
        candidateRanges.append(NSRange(location: text.length, length: line.length))
-@@ -306,6 +380,7 @@
+@@ -306,6 +381,7 @@
    }
  
    func load(config: SquirrelConfig, forDarkMode isDark: Bool) {
@@ -236,7 +237,7 @@
      if isDark {
        view.darkTheme = SquirrelTheme()
        view.darkTheme.load(config: config, dark: true)
-@@ -325,17 +400,21 @@
+@@ -325,17 +401,21 @@
  
    func currentScreen() {
      if let screen = NSScreen.main {
@@ -261,11 +262,12 @@
      let fontScale = font.pointSize / 12
      let textWidthRatio = min(1, 1 / (vertical ? 4 : 3) + fontScale / 12)
      let maxWidth = if vertical {
-@@ -359,9 +438,12 @@
+@@ -359,9 +439,13 @@
        self.appearance = NSAppearance(named: .aqua)
      }
  
 +    let topSpace: CGFloat = showingStatus ? 0 : (view.activeSkin?.manifest.resolvedTopSpace ?? 0)
++    let rightSpace: CGFloat = showingStatus ? 0 : (view.activeSkin?.manifest.resolvedRightSpace ?? 0)
 +    let inset = showingStatus ? NSSize(width: 10, height: 6) : theme.edgeInset
 +    let pagingOffset: CGFloat = showingStatus ? 0 : theme.pagingOffset
      // Break line if the text is too long, based on screen size.
@@ -275,7 +277,7 @@
      view.textContainer.size = NSSize(width: textWidth, height: maxTextHeight)
  
      var panelRect = NSRect.zero
-@@ -395,10 +477,10 @@
+@@ -395,10 +479,10 @@
          panelRect.origin.x += preeditRect.height + theme.edgeInset.width
        }
      } else {
@@ -285,19 +287,19 @@
 -      panelRect.origin = NSPoint(x: position.minX - theme.pagingOffset, y: position.minY - SquirrelTheme.offsetHeight - panelRect.height)
 +      panelRect.size = NSSize(width: min(0.95 * screenRect.width, contentRect.width + inset.width * 2),
 +                              height: min(0.95 * screenRect.height, contentRect.height + inset.height * 2) + topSpace)
-+      panelRect.size.width += pagingOffset
++      panelRect.size.width += pagingOffset + rightSpace
 +      panelRect.origin = NSPoint(x: position.minX, y: position.minY - SquirrelTheme.offsetHeight - panelRect.height + topSpace)
      }
      if panelRect.maxX > screenRect.maxX {
        panelRect.origin.x = screenRect.maxX - panelRect.width
-@@ -434,13 +516,14 @@
+@@ -434,43 +518,88 @@
  
      view.frame = contentView!.bounds
      view.textView.frame = contentView!.bounds
 -    view.textView.frame.size.width -= theme.pagingOffset
 -    view.textView.frame.origin.x += theme.pagingOffset
 -    view.textView.textContainerInset = theme.edgeInset
-+    view.textView.frame.size.width -= pagingOffset
++    view.textView.frame.size.width -= (pagingOffset + rightSpace)
 +    view.textView.frame.size.height = max(0, view.textView.frame.size.height - topSpace)
 +    if vertical { view.textView.frame.origin.x += pagingOffset }
 +    view.textView.textContainerInset = inset
@@ -310,10 +312,11 @@
        back.appearance = NSApp.effectiveAppearance
        back.isHidden = false
      } else {
-@@ -448,29 +531,71 @@
+       back.isHidden = true
      }
      alphaValue = theme.alpha
-     invalidateShadow()
+-    invalidateShadow()
++    hasShadow = !showingStatus
 +    // Present once per composition. Never delay key handling, redraws or selection.
 +    if !showingStatus && !isVisible && appliedStyle?.animate == true && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
 +      let fade = CABasicAnimation(keyPath: "opacity")
@@ -323,6 +326,8 @@
 +      fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
 +      contentView?.layer?.add(fade, forKey: "candidateFade")
 +    }
++    view.displayIfNeeded()
++    if !showingStatus { invalidateShadow() }
 +    #if FRONTEND_TEST
 +    offscreenVisible = true
 +    #else
