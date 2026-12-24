@@ -325,11 +325,16 @@ static void testSettings(IMKInputController *controller, TestEditor *editor) {
     typeToday(controller, editor);
     check(key(controller, editor, kVK_ANSI_Equal, @"=", 0) && key(controller, editor, kVK_ANSI_Minus, @"-", 0),
           @"Prediction paging with = and - failed");
-    check(key(controller, editor, kVK_ANSI_RightBracket, @"]", 0) && PanelVisible() &&
-          [controller.visibleWords.firstObject isEqual:@"早上"] &&
-          key(controller, editor, kVK_ANSI_LeftBracket, @"[", 0) && PanelVisible() &&
+    check(key(controller, editor, kVK_ANSI_RightBracket, @"]", 0) && PanelVisible(), @"] did not keep panel visible");
+    check(PanelRowCount() > 1 && PanelNumbersAreOnRow(1, 3) &&
+          [controller.visibleWords.firstObject isEqual:@"早上"],
+          [NSString stringWithFormat:@"] expand failed: rows=%d first=%@", PanelRowCount(), controller.visibleWords.firstObject]);
+    check(key(controller, editor, kVK_ANSI_LeftBracket, @"[", 0) && PanelVisible() &&
+          PanelNumbersAreOnRow(0, 3) &&
           [controller.visibleWords.firstObject isEqual:@"天气"],
-          @"Prediction paging with [ and ] failed");
+          [NSString stringWithFormat:@"[ move up failed: rows=%d first=%@", PanelRowCount(), controller.visibleWords.firstObject]);
+    check(key(controller, editor, kVK_ANSI_LeftBracket, @"[", 0) && PanelRowCount() == 1,
+          [NSString stringWithFormat:@"[ collapse failed: rows=%d", PanelRowCount()]);
     check(sendEventToController(controller, editor, NSEventTypeKeyDown, kVK_ANSI_1, @"1", 0,
                                 NSProcessInfo.processInfo.systemUptime) == YES &&
           [editor.string isEqual:@"今天天气\u200B"] &&
@@ -348,11 +353,17 @@ static void testSettings(IMKInputController *controller, TestEditor *editor) {
           PanelVisible(),
           @"Prediction navigation with Left/Right arrows closed the panel");
     typeToday(controller, editor);
-    check(key(controller, editor, kVK_RightArrow, @"\uF703", NSEventModifierFlagFunction | NSEventModifierFlagNumericPad) &&
-          editor.selectedRange.location == 2 &&
+    check(editor.selectedRange.location == 3 &&
+          key(controller, editor, kVK_RightArrow, @"\uF703", NSEventModifierFlagFunction | NSEventModifierFlagNumericPad) &&
+          editor.selectedRange.location == 3 &&
           key(controller, editor, kVK_Space, @" ", 0) &&
           [editor.string isEqual:@"今天下午\u200B"],
           @"Right arrow moved cursor or Space did not select highlighted prediction");
+    typeToday(controller, editor);
+    editor.selectedRange = NSMakeRange(0, 0);
+    check(key(controller, editor, kVK_ANSI_2, @"2", 0) &&
+          [editor.string containsString:@"下午"] && ![editor.string containsString:@"2"],
+          @"Prediction digit selection failed on drifted selection");
     typeToday(controller, editor);
     check(key(controller, editor, kVK_ANSI_2, @"2", 0) && [editor.string isEqual:@"今天下午\u200B"],
           @"Prediction selection failed");
