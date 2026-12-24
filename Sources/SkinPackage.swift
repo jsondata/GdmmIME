@@ -37,6 +37,7 @@ struct SkinManifest: Codable, Equatable {
     var capInsets: Insets?
     var overlays: [Overlay]?
     var topSpace: CGFloat?
+    var rightSpace: CGFloat?
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -56,6 +57,7 @@ struct SkinManifest: Codable, Equatable {
         capInsets = try c.decodeIfPresent(Insets.self, forKey: .capInsets)
         overlays = try c.decodeIfPresent([Overlay].self, forKey: .overlays)
         topSpace = try c.decodeIfPresent(CGFloat.self, forKey: .topSpace)
+        rightSpace = try c.decodeIfPresent(CGFloat.self, forKey: .rightSpace)
     }
 
     var backgroundColor: NSColor { Self.color(background, fallback: .controlBackgroundColor) }
@@ -74,6 +76,10 @@ struct SkinManifest: Codable, Equatable {
             return -overlay.offsetY
         }.max() ?? 0
         return min(48, overhang)
+    }
+
+    var resolvedRightSpace: CGFloat {
+        min(120, max(0, rightSpace ?? 0))
     }
 
     static func color(_ hex: String, fallback: NSColor) -> NSColor {

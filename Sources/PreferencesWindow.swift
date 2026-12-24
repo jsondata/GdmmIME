@@ -72,7 +72,9 @@ private final class RealCandidatePreview: NSView {
         ensureThemeLoaded()
         squirrelView.activeSkin = customSkin
         let topSpace = customSkin?.manifest.resolvedTopSpace ?? 0
+        let rightSpace = customSkin?.manifest.resolvedRightSpace ?? 0
         squirrelView.skinTopSpace = topSpace
+        squirrelView.skinRightSpace = rightSpace
         let candidateFont = style.font
         let numberFont = style.labelFont
         let palette = style.palette
@@ -135,13 +137,13 @@ private final class RealCandidatePreview: NSView {
                               canPageUp: false, canPageDown: true)
 
         let contentRect = squirrelView.contentRect
-        let panelWidth = min(488, ceil(contentRect.width + theme.edgeInset.width * 2 + theme.pagingOffset))
+        let panelWidth = min(488, ceil(contentRect.width + theme.edgeInset.width * 2 + theme.pagingOffset + rightSpace))
         let bodyHeight = ceil(contentRect.height + theme.edgeInset.height * 2)
         let totalHeight = bodyHeight + topSpace
         let size = NSSize(width: panelWidth, height: totalHeight)
         container.frame = NSRect(origin: .zero, size: size)
         squirrelView.frame = NSRect(origin: .zero, size: size)
-        squirrelView.textView.frame = NSRect(x: 0, y: 0, width: panelWidth - theme.pagingOffset, height: bodyHeight)
+        squirrelView.textView.frame = NSRect(x: 0, y: 0, width: max(0, panelWidth - theme.pagingOffset - rightSpace), height: bodyHeight)
         squirrelView.textView.textContainerInset = theme.edgeInset
         container.layoutSubtreeIfNeeded()
         squirrelView.displayIfNeeded()
